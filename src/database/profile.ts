@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 5) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 6) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -95,6 +95,30 @@ async function initialize() {
           );
           CREATE INDEX worker_payments_worker_date ON worker_payments(worker_id,paid_on);
           PRAGMA user_version = 5;
+        `);
+      });
+    }
+    if (version < 6) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE service_entries (
+            id INTEGER PRIMARY KEY,
+            work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE RESTRICT,
+            description TEXT NOT NULL CHECK(length(trim(description)) BETWEEN 1 AND 150),
+            cents INTEGER NOT NULL CHECK(typeof(cents)='integer' AND cents BETWEEN 1 AND 999999999),
+            entry_on TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('charge','receipt')),
+            voided INTEGER NOT NULL DEFAULT 0 CHECK(voided IN (0,1))
+          );
+          CREATE INDEX service_entries_work_idx ON service_entries(work_id,entry_on);
+          CREATE TRIGGER works_keep_financial_client BEFORE UPDATE OF client_id ON works
+          WHEN NEW.client_id<>OLD.client_id AND (
+            EXISTS(SELECT 1 FROM purchases WHERE work_id=OLD.id)
+            OR EXISTS(SELECT 1 FROM shifts WHERE work_id=OLD.id)
+            OR EXISTS(SELECT 1 FROM service_entries WHERE work_id=OLD.id)
+          )
+          BEGIN SELECT RAISE(ABORT,'work has financial history'); END;
+          PRAGMA user_version = 6;
         `);
       });
     }

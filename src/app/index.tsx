@@ -10,10 +10,13 @@ import { listWorks } from '@/database/works';
 import type { Work } from '@/database/work-types';
 import { PurchasesPanel } from '@/features/purchases/purchases-panel';
 import { listPurchases } from '@/database/purchases';
-import { pending, money, type Purchase } from '@/database/purchase-types';
+import { money, type Purchase } from '@/database/purchase-types';
 import { TeamPanel } from '@/features/team/team-panel';
 import { listTeam } from '@/database/team';
 import { totalDue } from '@/database/team-types';
+import { FinancePanel } from '@/features/finance/finance-panel';
+import { listServiceEntries } from '@/database/finance';
+import { totalReceivable } from '@/database/finance-types';
 import { colors } from '@/theme/minha-obra';
 
 type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
@@ -45,6 +48,7 @@ export default function HomeScreen() {
   const [visible, setVisible] = useState(true);
   const [works, setWorks] = useState<Work[]>([]);
   const [purchases,setPurchases]=useState<Purchase[]|null>(null);
+  const [receivable,setReceivable]=useState<number|null>(null);
   const [teamDue,setTeamDue]=useState<number|null>(null);
   const [worksError, setWorksError] = useState(false);
   const [worksRevision, setWorksRevision] = useState(0);
@@ -80,8 +84,11 @@ export default function HomeScreen() {
     setPurchases(null);
     setTeamDue(null);
     listTeam().then(d=>{if(active)setTeamDue(totalDue(d.workers,d.shifts,d.payments));}).catch(()=>{if(active)setTeamDue(null);});
-    listPurchases().then(rows=>{if(active)setPurchases(rows);}).catch(()=>{if(active)setPurchases(null);});
-    listWorks().then(rows => { if (active) { setWorks(rows); setWorksError(false); } }).catch(() => { if (active) setWorksError(true); });
+    setReceivable(null);
+    setWorksError(false);
+    Promise.all([listWorks(),listPurchases(),listServiceEntries()]).then(([w,p,e])=>{
+      if(active){setWorks(w);setPurchases(p);setReceivable(totalReceivable(w,p,e));}
+    }).catch(()=>{if(active){setWorksError(true);setPurchases(null);setReceivable(null);}});
     return () => { active = false; };
   }, [step, locked, page, worksRevision]);
 
@@ -179,8 +186,8 @@ export default function HomeScreen() {
         <Text style={styles.greeting}>{page === 'Início' ? 'Olá, ' + name.trim() + '!' : page}</Text>
       </View>
       {page === 'Início' ? <View style={styles.content}>
-        <Text style={styles.label}>Reembolsos a receber</Text>
-        <Text style={styles.money}>{visible ? (purchases===null?'—':money(pending(purchases))) : '••••••'}</Text>
+        <Text style={styles.label}>Total a receber dos clientes</Text>
+        <Text style={styles.money}>{visible ? (receivable===null?'—':money(receivable)) : '••••••'}</Text>
         <Pressable accessibilityRole="button" onPress={()=>setPage('Equipe')} style={styles.touch}><Text style={styles.body}>A pagar à equipe: {visible?(teamDue===null?'—':money(teamDue)):'••••'}</Text></Pressable>
         <View style={styles.rule} />
         <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" onPress={() => setPage(a.page)} style={styles.action}>
@@ -194,7 +201,7 @@ export default function HomeScreen() {
         <View style={styles.rule} />
         <Text style={styles.section}>Últimas movimentações</Text>
         {purchases===null?<Text style={styles.body}>Saldo de compras indisponível ou carregando.</Text>:purchases.length===0?<Text style={styles.body}>Nenhuma movimentação registrada.</Text>:purchases.slice(0,3).map(p=><Pressable key={p.id} accessibilityRole="button" onPress={()=>setPage('Compra')} style={styles.touch}><Text style={styles.label}>{p.description} · {visible?money(p.cents):'••••'}</Text><Text style={styles.body}>{p.work_title}</Text></Pressable>)}
-      </View> : (page === 'Compra' || page === 'Contas') ? <PurchasesPanel key={page} accounts={page==='Contas'} visible={visible} onWorks={()=>setPage('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>setPage('Obras')} /> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
+      </View> : page === 'Contas' ? <FinancePanel visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={()=>setPage('Compra')} onWorks={()=>setPage('Obras')} onTeam={()=>setPage('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} onWorks={()=>setPage('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>setPage('Obras')} /> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
         <Text style={styles.section}>Proteção do aplicativo</Text>
         <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
         <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
