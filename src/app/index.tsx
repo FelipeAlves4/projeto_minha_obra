@@ -5,6 +5,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { authenticateDevice } from '@/services/device-auth';
+import { WorksPanel } from '@/features/works/works-panel';
+import { listWorks } from '@/database/works';
+import type { Work } from '@/database/work-types';
 import { colors } from '@/theme/minha-obra';
 
 type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
@@ -34,6 +37,9 @@ export default function HomeScreen() {
   const [name, setName] = useState('');
   const [page, setPage] = useState<Page>('Início');
   const [visible, setVisible] = useState(true);
+  const [works, setWorks] = useState<Work[]>([]);
+  const [worksError, setWorksError] = useState(false);
+  const [worksRevision, setWorksRevision] = useState(0);
   const [protectedApp, setProtectedApp] = useState(false);
   const [locked, setLocked] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -59,6 +65,13 @@ export default function HomeScreen() {
     });
     return () => { active = false; };
   }, [attempt]);
+
+  useEffect(() => {
+    if (step !== 2 || locked || page !== 'Início') return;
+    let active = true;
+    listWorks().then(rows => { if (active) { setWorks(rows); setWorksError(false); } }).catch(() => { if (active) setWorksError(true); });
+    return () => { active = false; };
+  }, [step, locked, page, worksRevision]);
 
   async function authenticate(mode: 'unlock' | 'enable' | 'disable') {
     if (authRef.current) return;
@@ -144,7 +157,7 @@ export default function HomeScreen() {
     <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} light disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
   </SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
-    <ScrollView contentContainerStyle={styles.scroll}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase()}</Text></View>
@@ -164,11 +177,12 @@ export default function HomeScreen() {
         </Pressable>)}</View>
         <View style={styles.rule} />
         <Text style={styles.section}>Minhas obras</Text>
-        <Text style={styles.body}>Nenhuma obra cadastrada.</Text>
+        {worksError ? <Text style={styles.body}>Não foi possível carregar as obras.</Text> : works.filter(w=>w.status==='active').length===0 ? <Text style={styles.body}>Nenhuma obra em andamento.</Text> : works.filter(w=>w.status==='active').slice(0,3).map(w=><Pressable key={w.id} accessibilityRole="button" onPress={()=>setPage('Obras')} style={styles.touch}><Text style={styles.label}>{w.title}</Text><Text style={styles.body}>{w.client_name}</Text></Pressable>)}
+        <PrimaryButton title="Ver minhas obras" onPress={()=>setPage('Obras')} />
         <View style={styles.rule} />
         <Text style={styles.section}>Últimas movimentações</Text>
         <Text style={styles.body}>Nenhuma movimentação registrada.</Text>
-      </View> : page === 'Configurações' ? <View style={styles.content}>
+      </View> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
         <Text style={styles.section}>Proteção do aplicativo</Text>
         <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
         <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />

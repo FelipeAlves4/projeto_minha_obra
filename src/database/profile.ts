@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 2) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 3) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -26,6 +26,23 @@ async function initialize() {
         await db.execAsync('ALTER TABLE local_profile ADD COLUMN protected INTEGER NOT NULL DEFAULT 0 CHECK (protected IN (0,1)); PRAGMA user_version = 2;');
       });
     }
+    if (version < 3) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE clients (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 100),
+            phone TEXT NOT NULL DEFAULT ''
+          );
+          CREATE TABLE works (
+            id INTEGER PRIMARY KEY, client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE RESTRICT,
+            title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 100),
+            address TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed'))
+          );
+          CREATE INDEX works_client_idx ON works(client_id);
+          PRAGMA user_version = 3;
+        `);
+      });
+    }
     return db;
   } catch (error) {
     await db.closeAsync().catch(() => undefined);
@@ -33,7 +50,7 @@ async function initialize() {
   }
 }
 
-function database() {
+export function database() {
   if (!connection) connection = initialize().catch(error => {
     connection = undefined;
     throw error;
