@@ -1,0 +1,52 @@
+import * as SQLite from 'expo-sqlite';
+
+type Profile = { name: string };
+let connection: Promise<SQLite.SQLiteDatabase> | undefined;
+
+async function initialize() {
+  const db = await SQLite.openDatabaseAsync('minha-obra.db');
+  try {
+    await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
+    const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+    const version = row?.user_version ?? 0;
+    if (version > 1) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version === 0) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS local_profile (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60)
+          );
+          PRAGMA user_version = 1;
+        `);
+      });
+    }
+    return db;
+  } catch (error) {
+    await db.closeAsync().catch(() => undefined);
+    throw error;
+  }
+}
+
+function database() {
+  if (!connection) connection = initialize().catch(error => {
+    connection = undefined;
+    throw error;
+  });
+  return connection;
+}
+
+export async function loadProfile(): Promise<Profile | null> {
+  const db = await database();
+  return db.getFirstAsync<Profile>('SELECT name FROM local_profile WHERE id = 1');
+}
+
+export async function saveProfile(name: string): Promise<void> {
+  const clean = name.trim();
+  if (!clean || clean.length > 60) throw new Error('Nome inválido.');
+  const db = await database();
+  await db.runAsync(
+    'INSERT INTO local_profile (id, name) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name',
+    clean,
+  );
+}

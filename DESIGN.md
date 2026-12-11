@@ -9,7 +9,7 @@ Referência: clareza financeira e ações rápidas do Nubank, sem copiar marca o
 - Sem dependências adicionais nesta primeira revisão visual.
 
 ## Status
-Protótipo navegável local em memória. Onboarding, navegação e ocultação de valores são demonstrativos. SQLite, persistência, biometria, registros financeiros e backup ainda não foram implementados. Não utilizar com dados reais.
+Onboarding com perfil persistido em SQLite no Android; prévia web em memória. Navegação e valores financeiros ainda demonstrativos. Biometria, registros financeiros e backup pendentes. Não utilizar com dados reais. Persistência aguarda validação em dispositivo.
 
 ## Validação
 Executar npm ci, npx tsc --noEmit e npx expo start. Testar no Android, inclusive fontes ampliadas e teclado aberto. Lint depende da configuração local do Expo. A revisão não foi executada em dispositivo ou compilada pelo autor do commit.

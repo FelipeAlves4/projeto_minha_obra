@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform } from 'react-native';
+import { loadProfile, saveProfile } from '@/database/profile';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -23,10 +25,56 @@ const descriptions: Partial<Record<Page, string>> = {
 };
 
 export default function HomeScreen() {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(-1);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [name, setName] = useState('');
   const [page, setPage] = useState<Page>('Início');
   const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    let active = true;
+    loadProfile().then(profile => {
+      if (!active) return;
+      setName(profile?.name ?? '');
+      setStep(profile ? 2 : 0);
+    }).catch(() => {
+      if (active) setError('Não foi possível abrir seus dados. Nenhum dado foi apagado.');
+    });
+    return () => { active = false; };
+  }, [attempt]);
+
+  async function finishSetup() {
+    const clean = name.trim();
+    if (!clean || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await saveProfile(clean);
+      setName(clean);
+      setStep(2);
+    } catch {
+      setError('Não foi possível salvar seu nome. Tente novamente.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  if (step === -1) return <SafeAreaView style={styles.safe}>
+    <View style={styles.setup}>
+      <Text style={styles.heading}>MinhaObra</Text>
+      {error ? <>
+        <Text accessibilityRole="alert" style={styles.body}>{error}</Text>
+        <PrimaryButton title="Tentar novamente" onPress={() => { setError(''); setAttempt(v => v + 1); }} />
+      </> : <>
+        <ActivityIndicator color={colors.primary} size="large" />
+        <Text style={styles.body}>Carregando seus dados...</Text>
+      </>}
+    </View>
+  </SafeAreaView>;
   if (step === 0) return <SafeAreaView style={styles.welcome}>
     <View style={styles.hero}>
       <View style={styles.brandMark}><Text style={styles.brandSymbol}>✓</Text></View>
@@ -37,13 +85,14 @@ export default function HomeScreen() {
   </SafeAreaView>;
   if (step === 1) return <SafeAreaView style={styles.safe}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.setup}>
-      <Pressable accessibilityRole="button" onPress={() => setStep(0)} style={styles.touch}><Text style={styles.link}>Voltar</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={saving} onPress={() => { setError(''); setStep(0); }} style={styles.touch}><Text style={styles.link}>Voltar</Text></Pressable>
       <Text style={styles.heading}>Como podemos te chamar?</Text>
       <Text style={styles.body}>Vamos deixar o aplicativo do seu jeito.</Text>
       <Text style={styles.label}>Seu nome</Text>
-      <TextInput accessibilityLabel="Seu nome" autoCapitalize="words" maxLength={60} value={name} onChangeText={setName} placeholder="Digite seu nome" placeholderTextColor={colors.muted} style={styles.input} />
-      <PrimaryButton title="Continuar" disabled={!name.trim()} onPress={() => setStep(2)} />
-      <Text style={styles.note}>Versão de demonstração: o nome ainda não é salvo ao fechar o aplicativo.</Text>
+      <TextInput accessibilityLabel="Seu nome" autoCapitalize="words" maxLength={60} editable={!saving} value={name} onChangeText={setName} placeholder="Digite seu nome" placeholderTextColor={colors.muted} style={styles.input} />
+      <PrimaryButton title={saving ? 'Salvando...' : 'Continuar'} disabled={saving || !name.trim()} onPress={() => { void finishSetup(); }} />
+      {error ? <Text accessibilityRole="alert" style={styles.body}>{error}</Text> : null}
+      <Text style={styles.note}>{Platform.OS === 'web' ? 'Prévia web: dados apenas nesta sessão.' : 'Seu nome será salvo neste celular, sem precisar de internet.'}</Text>
     </ScrollView>
   </SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
