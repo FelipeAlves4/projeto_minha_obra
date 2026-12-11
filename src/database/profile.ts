@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-type Profile = { name: string };
+type Profile = { name: string; protected: number };
 let connection: Promise<SQLite.SQLiteDatabase> | undefined;
 
 async function initialize() {
@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 1) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 2) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -19,6 +19,11 @@ async function initialize() {
           );
           PRAGMA user_version = 1;
         `);
+      });
+    }
+    if (version < 2) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync('ALTER TABLE local_profile ADD COLUMN protected INTEGER NOT NULL DEFAULT 0 CHECK (protected IN (0,1)); PRAGMA user_version = 2;');
       });
     }
     return db;
@@ -38,7 +43,7 @@ function database() {
 
 export async function loadProfile(): Promise<Profile | null> {
   const db = await database();
-  return db.getFirstAsync<Profile>('SELECT name FROM local_profile WHERE id = 1');
+  return db.getFirstAsync<Profile>('SELECT name, protected FROM local_profile WHERE id = 1');
 }
 
 export async function saveProfile(name: string): Promise<void> {
@@ -49,4 +54,10 @@ export async function saveProfile(name: string): Promise<void> {
     'INSERT INTO local_profile (id, name) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name',
     clean,
   );
+}
+
+export async function setProtection(enabled: boolean): Promise<void> {
+  const db = await database();
+  const result = await db.runAsync('UPDATE local_profile SET protected = ? WHERE id = 1', enabled ? 1 : 0);
+  if (result.changes !== 1) throw new Error('Perfil não encontrado.');
 }

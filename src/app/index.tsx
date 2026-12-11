@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform } from 'react-native';
-import { loadProfile, saveProfile } from '@/database/profile';
+import { ActivityIndicator, AppState, Platform } from 'react-native';
+import { loadProfile, saveProfile, setProtection } from '@/database/profile';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { authenticateDevice } from '@/services/device-auth';
 import { colors } from '@/theme/minha-obra';
 
 type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
@@ -33,17 +34,55 @@ export default function HomeScreen() {
   const [name, setName] = useState('');
   const [page, setPage] = useState<Page>('Início');
   const [visible, setVisible] = useState(true);
+  const [protectedApp, setProtectedApp] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+  const authRef = useRef(false);
+  useEffect(() => {
+    if (!protectedApp) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' && !authRef.current) setLocked(true);
+    });
+    return () => subscription.remove();
+  }, [protectedApp]);
   useEffect(() => {
     let active = true;
     loadProfile().then(profile => {
       if (!active) return;
       setName(profile?.name ?? '');
+      setProtectedApp(profile?.protected === 1);
+      setLocked(profile?.protected === 1);
       setStep(profile ? 2 : 0);
     }).catch(() => {
       if (active) setError('Não foi possível abrir seus dados. Nenhum dado foi apagado.');
     });
     return () => { active = false; };
   }, [attempt]);
+
+  async function authenticate(mode: 'unlock' | 'enable' | 'disable') {
+    if (authRef.current) return;
+    authRef.current = true;
+    setAuthBusy(true);
+    setAuthMessage('');
+    try {
+      const result = await authenticateDevice();
+      if (!result.ok) {
+        setAuthMessage(result.message);
+        return;
+      }
+      if (mode !== 'unlock') {
+        await setProtection(mode === 'enable');
+        setProtectedApp(mode === 'enable');
+      }
+      setLocked(mode !== 'disable' && AppState.currentState === 'background');
+    } catch {
+      setAuthMessage('Não foi possível concluir a operação. Tente novamente.');
+    } finally {
+      authRef.current = false;
+      setAuthBusy(false);
+    }
+  }
 
   async function finishSetup() {
     const clean = name.trim();
@@ -95,6 +134,15 @@ export default function HomeScreen() {
       <Text style={styles.note}>{Platform.OS === 'web' ? 'Prévia web: dados apenas nesta sessão.' : 'Seu nome será salvo neste celular, sem precisar de internet.'}</Text>
     </ScrollView>
   </SafeAreaView>;
+  if (locked) return <SafeAreaView style={styles.welcome}>
+    <View style={styles.hero}>
+      <View style={styles.brandMark}><Text style={styles.brandSymbol}>✓</Text></View>
+      <Text style={styles.brand}>MinhaObra</Text>
+      <Text style={styles.tagline}>Desbloqueie para acessar suas contas.</Text>
+      {authMessage ? <Text accessibilityRole="alert" style={styles.tagline}>{authMessage}</Text> : null}
+    </View>
+    <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} light disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
+  </SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.scroll}>
       <View style={styles.header}>
@@ -120,6 +168,15 @@ export default function HomeScreen() {
         <View style={styles.rule} />
         <Text style={styles.section}>Últimas movimentações</Text>
         <Text style={styles.body}>Nenhuma movimentação registrada.</Text>
+      </View> : page === 'Configurações' ? <View style={styles.content}>
+        <Text style={styles.section}>Proteção do aplicativo</Text>
+        <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
+        <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
+        {authMessage ? <Text accessibilityRole="alert" style={styles.body}>{authMessage}</Text> : null}
+        {protectedApp ? <PrimaryButton title="Bloquear agora" disabled={authBusy} onPress={() => { setAuthMessage(''); setLocked(true); }} /> : null}
+        <View style={styles.rule} />
+        <Text style={styles.section}>Backup</Text>
+        <Text style={styles.body}>Disponível em uma próxima etapa. Ainda não utilize dados financeiros reais.</Text>
       </View> : <View style={styles.content}>
         <Text style={styles.heading}>{page}</Text>
         <Text style={styles.body}>{descriptions[page]}</Text>
