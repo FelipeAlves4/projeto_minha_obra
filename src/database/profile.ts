@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 4) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 5) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -58,6 +58,43 @@ async function initialize() {
           );
           CREATE INDEX purchases_work_idx ON purchases(work_id,purchased_on);
           PRAGMA user_version = 4;
+        `);
+      });
+    }
+    if (version < 5) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE workers (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 100),
+            rate_cents INTEGER NOT NULL CHECK(typeof(rate_cents)='integer' AND rate_cents BETWEEN 1 AND 999999999),
+            active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))
+          );
+          CREATE TABLE shifts (
+            id INTEGER PRIMARY KEY,
+            worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE RESTRICT,
+            work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE RESTRICT,
+            worked_on TEXT NOT NULL,
+            units INTEGER NOT NULL CHECK(units IN (1,2)),
+            rate_cents INTEGER NOT NULL CHECK(typeof(rate_cents)='integer' AND rate_cents BETWEEN 1 AND 999999999),
+            UNIQUE(worker_id,work_id,worked_on)
+          );
+          CREATE INDEX shifts_worker_date ON shifts(worker_id,worked_on);
+          CREATE TRIGGER shifts_limit_insert BEFORE INSERT ON shifts
+          WHEN NEW.units + COALESCE((SELECT SUM(units) FROM shifts WHERE worker_id=NEW.worker_id AND worked_on=NEW.worked_on),0)>2
+          BEGIN SELECT RAISE(ABORT,'daily limit'); END;
+          CREATE TRIGGER shifts_limit_update BEFORE UPDATE ON shifts
+          WHEN NEW.units + COALESCE((SELECT SUM(units) FROM shifts WHERE worker_id=NEW.worker_id AND worked_on=NEW.worked_on AND id<>OLD.id),0)>2
+          BEGIN SELECT RAISE(ABORT,'daily limit'); END;
+          CREATE TABLE worker_payments (
+            id INTEGER PRIMARY KEY,
+            worker_id INTEGER NOT NULL REFERENCES workers(id) ON DELETE RESTRICT,
+            paid_on TEXT NOT NULL,
+            cents INTEGER NOT NULL CHECK(typeof(cents)='integer' AND cents BETWEEN 1 AND 999999999),
+            kind TEXT NOT NULL CHECK(kind IN ('advance','payment'))
+          );
+          CREATE INDEX worker_payments_worker_date ON worker_payments(worker_id,paid_on);
+          PRAGMA user_version = 5;
         `);
       });
     }
