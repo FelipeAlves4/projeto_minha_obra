@@ -1,98 +1,108 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PrimaryButton } from '@/components/ui/primary-button';
+import { colors } from '@/theme/minha-obra';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
+const actions: { label: string; mark: string; page: Page }[] = [
+  { label: 'Anotar compra', mark: '+', page: 'Compra' },
+  { label: 'Anotar diária', mark: '✓', page: 'Diária' },
+  { label: 'Orçamento', mark: '≡', page: 'Orçamento' },
+  { label: 'Acertar contas', mark: 'R$', page: 'Contas' },
+];
+const tabs: Page[] = ['Início', 'Obras', 'Equipe', 'Contas'];
+const descriptions: Partial<Record<Page, string>> = {
+  Obras: 'Suas obras e seus clientes ficarão aqui.',
+  Equipe: 'Cadastre seus trabalhadores e acompanhe as diárias.',
+  Contas: 'Acompanhe o que precisa receber e pagar.',
+  Compra: 'O registro de materiais será disponibilizado na próxima etapa operacional.',
+  Diária: 'O registro de presença e diárias ainda está em desenvolvimento.',
+  Orçamento: 'A criação de orçamentos ainda está em desenvolvimento.',
+  Configurações: 'A proteção do aplicativo e os backups serão adicionados antes do uso real.',
+};
 
 export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
-  );
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState('');
+  const [page, setPage] = useState<Page>('Início');
+  const [visible, setVisible] = useState(true);
+  if (step === 0) return <SafeAreaView style={styles.welcome}>
+    <View style={styles.hero}>
+      <View style={styles.brandMark}><Text style={styles.brandSymbol}>✓</Text></View>
+      <Text style={styles.brand}>MinhaObra</Text>
+      <Text style={styles.tagline}>Seu trabalho, suas contas.</Text>
+    </View>
+    <PrimaryButton title="Começar" light onPress={() => setStep(1)} />
+  </SafeAreaView>;
+  if (step === 1) return <SafeAreaView style={styles.safe}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.setup}>
+      <Pressable accessibilityRole="button" onPress={() => setStep(0)} style={styles.touch}><Text style={styles.link}>Voltar</Text></Pressable>
+      <Text style={styles.heading}>Como podemos te chamar?</Text>
+      <Text style={styles.body}>Vamos deixar o aplicativo do seu jeito.</Text>
+      <Text style={styles.label}>Seu nome</Text>
+      <TextInput accessibilityLabel="Seu nome" autoCapitalize="words" maxLength={60} value={name} onChangeText={setName} placeholder="Digite seu nome" placeholderTextColor={colors.muted} style={styles.input} />
+      <PrimaryButton title="Continuar" disabled={!name.trim()} onPress={() => setStep(2)} />
+      <Text style={styles.note}>Versão de demonstração: o nome ainda não é salvo ao fechar o aplicativo.</Text>
+    </ScrollView>
+  </SafeAreaView>;
+  return <SafeAreaView style={styles.safe}>
+    <ScrollView contentContainerStyle={styles.scroll}>
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase()}</Text></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ocultar valores' : 'Mostrar valores'} onPress={() => setVisible(v => !v)} style={styles.touch}><Text style={styles.headerAction}>{visible ? 'Ocultar' : 'Mostrar'}</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setPage('Configurações')} style={styles.touch}><Text style={styles.headerAction}>Ajustes</Text></Pressable>
+        </View>
+        <Text style={styles.greeting}>{page === 'Início' ? 'Olá, ' + name.trim() + '!' : page}</Text>
+      </View>
+      {page === 'Início' ? <View style={styles.content}>
+        <Text style={styles.label}>Você tem a receber</Text>
+        <Text style={styles.money}>{visible ? 'R$ 0,00' : '••••••'}</Text>
+        <Text style={styles.body}>A pagar à equipe: {visible ? 'R$ 0,00' : '••••'}</Text>
+        <View style={styles.rule} />
+        <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" onPress={() => setPage(a.page)} style={styles.action}>
+          <View style={styles.circle}><Text style={styles.actionMark}>{a.mark}</Text></View>
+          <Text style={styles.actionLabel}>{a.label}</Text>
+        </Pressable>)}</View>
+        <View style={styles.rule} />
+        <Text style={styles.section}>Minhas obras</Text>
+        <Text style={styles.body}>Nenhuma obra cadastrada.</Text>
+        <View style={styles.rule} />
+        <Text style={styles.section}>Últimas movimentações</Text>
+        <Text style={styles.body}>Nenhuma movimentação registrada.</Text>
+      </View> : <View style={styles.content}>
+        <Text style={styles.heading}>{page}</Text>
+        <Text style={styles.body}>{descriptions[page]}</Text>
+        <Text style={styles.note}>Disponível em uma fase futura. Nenhum registro será criado nesta versão.</Text>
+        <PrimaryButton title="Voltar ao início" onPress={() => setPage('Início')} />
+      </View>}
+    </ScrollView>
+    <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: page === t }} onPress={() => setPage(t)} style={[styles.tab, page === t && styles.selected]}>
+      <Text style={[styles.tabLabel, page === t && styles.activeLabel]}>{t}</Text>
+    </Pressable>)}</View>
+  </SafeAreaView>;
 }
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+  safe: { flex: 1, backgroundColor: colors.white },
+  welcome: { flex: 1, backgroundColor: colors.primary, padding: 24 },
+  hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
+  brandMark: { width: 76, height: 76, borderRadius: 24, borderWidth: 2, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  brandSymbol: { color: colors.white, fontSize: 44 }, brand: { color: colors.white, fontSize: 36, fontWeight: '700', letterSpacing: -1.5 },
+  tagline: { color: '#D6E9E0', fontSize: 17, textAlign: 'center' },
+  setup: { padding: 24, gap: 20 }, heading: { fontSize: 28, fontWeight: '700', color: colors.text },
+  body: { fontSize: 16, lineHeight: 24, color: colors.muted }, label: { fontSize: 17, fontWeight: '600', color: colors.text },
+  input: { borderBottomWidth: 1, borderColor: colors.muted, minHeight: 56, fontSize: 20, color: colors.text, paddingVertical: 12 },
+  note: { fontSize: 14, lineHeight: 21, color: colors.muted }, link: { color: colors.primary, fontSize: 17, fontWeight: '600' },
+  scroll: { flexGrow: 1 }, header: { backgroundColor: colors.primary, padding: 24, gap: 20 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#326052', alignItems: 'center', justifyContent: 'center', marginRight: 'auto' },
+  avatarText: { fontSize: 22, color: colors.white, fontWeight: '600' }, touch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
+  headerAction: { color: colors.white, fontSize: 16 }, greeting: { color: colors.white, fontSize: 26, fontWeight: '600' },
+  content: { padding: 24, gap: 16 }, money: { fontSize: 36, fontWeight: '700', color: colors.text, letterSpacing: -1 },
+  rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 }, section: { fontSize: 22, fontWeight: '600', color: colors.text },
+  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  action: { width: '46%', alignItems: 'center', gap: 8, paddingVertical: 8 }, circle: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  actionMark: { color: colors.primary, fontSize: 27, fontWeight: '600' }, actionLabel: { fontSize: 16, fontWeight: '500', color: colors.text, textAlign: 'center' },
+  tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, padding: 8, gap: 4 }, tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
+  selected: { backgroundColor: colors.soft }, tabLabel: { fontSize: 15, color: colors.muted, textAlign: 'center' }, activeLabel: { color: colors.primary, fontWeight: '700' },
 });
