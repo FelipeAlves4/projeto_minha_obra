@@ -1,0 +1,4 @@
+# Fase 03 — Compras e reembolsos
+Migration 4 adiciona compras vinculadas a obras; valores em centavos inteiros; data local, pagador e recebimento integral. Somente compras adiantadas e não reembolsadas integram saldo. Compras pagas diretamente pelo cliente integram custo de materiais mas não saldo a receber. Compras reembolsadas não são editáveis até desfazer o recebimento. Não há exclusão, reembolso parcial, fotos ou registro de data do recebimento nesta fase. Não confundir saldo de materiais com cobrança de mão de obra. Web temporária.
+
+Teste: cadastrar obra ativa; lançar R$ 150,00 próprio e R$ 80,00 cliente; verificar materiais R$ 230,00, saldo R$ 150,00; marcar recebido e verificar zero; desfazer; editar; testar filtro, valor inválido, data futura, reinício e migração. Executar typecheck, lint e expo-doctor localmente. Backup pendente; não utilizar dados reais. APIs SDK 58 e execução nativa não verificadas neste ambiente.

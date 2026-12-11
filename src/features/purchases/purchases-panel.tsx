@@ -1,0 +1,61 @@
+import {useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {PrimaryButton} from '@/components/ui/primary-button';
+import {colors} from '@/theme/minha-obra';
+import {listWorks} from '@/database/works';
+import type {Work} from '@/database/work-types';
+import {listPurchases,savePurchase,markReimbursed} from '@/database/purchases';
+import {money,parseMoney,parseDate,displayDate,today,pending,type Purchase,type Payer} from '@/database/purchase-types';
+type Form={id:number|null;workId:number|null;description:string;amount:string;date:string;payer:Payer};
+export function PurchasesPanel({accounts,onWorks,onChanged,visible}:{accounts:boolean;onWorks:()=>void;onChanged:()=>void;visible:boolean}) {
+ const [works,W]=useState<Work[]>([]),[rows,R]=useState<Purchase[]>([]),[form,F]=useState<Form|null>(null);
+ const [filter,S]=useState<number|null>(null),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+ const [confirm,C]=useState<Purchase|null>(null);
+ const guard=useRef(false);
+ const show=(n:number)=>visible?money(n):'••••';
+ async function refresh(){const [w,r]=await Promise.all([listWorks(),listPurchases()]);W(w);R(r);}
+ useEffect(()=>{let active=true;Promise.all([listWorks(),listPurchases()]).then(([w,r])=>{if(active){W(w);R(r);}}).catch(()=>{if(active)E('Não foi possível carregar as compras.');}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[]);
+ const activeWorks=works.filter(w=>w.status==='active');
+ function open(p?:Purchase){E('');N('');C(null);F(p?{id:p.id,workId:p.work_id,description:p.description,amount:(p.cents/100).toFixed(2).replace('.',','),date:displayDate(p.purchased_on),payer:p.payer}:{id:null,workId:activeWorks.length===1?activeWorks[0].id:filter!==null&&activeWorks.some(w=>w.id===filter)?filter:null,description:'',amount:'',date:displayDate(today()),payer:'self'});}
+ async function mutate(action:()=>Promise<void>,message:string){
+ if(guard.current)return;guard.current=true;B(true);E('');N('');
+ try{await action();F(null);C(null);N(message);onChanged();try{await refresh();}catch{E('Alteração salva. Reabra esta tela para atualizar a lista.');}}
+ catch{E('Não foi possível salvar. Confira os dados e tente novamente.');}
+ finally{guard.current=false;B(false);}
+ }
+ function submit(){if(!form)return;const cents=parseMoney(form.amount),date=parseDate(form.date);
+ if(cents===null||date===null||form.workId===null||!form.description.trim()){E('Informe a obra, material, valor e uma data válida (até hoje).');return;}
+ const p={workId:form.workId,description:form.description,cents,date,payer:form.payer};
+ void mutate(()=>savePurchase(form.id,p),'Compra salva.');
+ }
+ if(loading)return <ActivityIndicator color={colors.primary}/>;
+ const selected=rows.filter(p=>filter===null||p.work_id===filter);
+ return <View style={s.panel}>
+ {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
+ {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
+ {notice?<Text accessibilityRole="alert" style={s.hint}>{notice}</Text>:null}
+ {form?<><Text style={s.title}>{form.id===null?'Nova compra':'Editar compra'}</Text>
+ <Text style={s.label}>Quanto gastou? (R$)</Text><TextInput accessibilityLabel="Valor em reais" keyboardType="decimal-pad" style={s.amount} value={form.amount} editable={!busy} maxLength={10} onChangeText={amount=>F({...form,amount})} placeholder="0,00" placeholderTextColor={colors.muted}/>
+ <Text style={s.label}>O que comprou?</Text><TextInput accessibilityLabel="Material" style={s.input} value={form.description} maxLength={150} editable={!busy} onChangeText={description=>F({...form,description})} placeholder="Ex.: 3 sacos de cimento" placeholderTextColor={colors.muted}/>
+ <Text style={s.label}>Para qual obra?</Text>{works.filter(w=>w.status==='active'||(form.id!==null&&w.id===rows.find(p=>p.id===form.id)?.work_id)).map(w=><Pressable key={w.id} disabled={busy} accessibilityRole="radio" accessibilityState={{checked:w.id===form.workId}} onPress={()=>F({...form,workId:w.id})} style={[s.choice,w.id===form.workId&&s.selected]}><Text style={s.label}>{w.id===form.workId?'✓ ':''}{w.title}</Text><Text style={s.hint}>{w.client_name}</Text></Pressable>)}
+ <Text style={s.label}>Quem pagou?</Text>{(['self','client'] as const).map(p=><Pressable key={p} disabled={busy} accessibilityRole="radio" accessibilityState={{checked:form.payer===p}} style={[s.choice,form.payer===p&&s.selected]} onPress={()=>F({...form,payer:p})}><Text style={s.label}>{form.payer===p?'✓ ':''}{p==='self'?'Eu paguei — cliente me devolve':'Cliente já pagou'}</Text></Pressable>)}
+ <Text style={s.label}>Data (dia/mês/ano)</Text><TextInput accessibilityLabel="Data da compra" style={s.input} value={form.date} editable={!busy} maxLength={10} onChangeText={date=>F({...form,date})}/>
+ <PrimaryButton title={busy?'Salvando...':'Salvar compra'} disabled={busy||form.workId===null||!form.description.trim()||parseMoney(form.amount)===null||parseDate(form.date)===null} onPress={submit}/>
+ <Pressable accessibilityRole="button" style={s.choice} disabled={busy} onPress={()=>{F(null);E('');}}><Text style={s.label}>Cancelar</Text></Pressable>
+ </>:<>
+ <Text style={s.label}>Reembolsos a receber{filter!==null?' nesta obra':''}</Text><Text style={s.amount}>{show(pending(selected))}</Text>
+ <Text style={s.hint}>Total de materiais: {show(selected.reduce((a,p)=>a+p.cents,0))}</Text>
+ <PrimaryButton title="Anotar compra" disabled={busy||activeWorks.length===0} onPress={()=>open()}/>
+ {activeWorks.length===0?<><Text style={s.hint}>Cadastre ou reabra uma obra para registrar compras.</Text><PrimaryButton title="Ver obras" onPress={onWorks}/></>:null}
+ <Text style={s.label}>Filtrar por obra</Text><Pressable accessibilityRole="radio" accessibilityState={{checked:filter===null}} style={[s.choice,filter===null&&s.selected]} onPress={()=>S(null)}><Text style={s.label}>Todas as obras</Text></Pressable>
+ {works.map(w=><Pressable key={w.id} accessibilityRole="radio" accessibilityState={{checked:filter===w.id}} style={[s.choice,filter===w.id&&s.selected]} onPress={()=>S(w.id)}><Text style={s.label}>{w.title}</Text></Pressable>)}
+ <Text style={s.title}>{accounts?'Histórico de reembolsos e compras':'Compras registradas'}</Text>
+ {selected.length===0?<Text style={s.hint}>Nenhuma compra registrada.</Text>:null}
+ {selected.map(p=><View key={p.id} style={s.item}><Text style={s.label}>{p.description}</Text><Text style={s.hint}>{p.work_title} · {p.client_name} · {displayDate(p.purchased_on)}</Text><Text style={s.value}>{show(p.cents)}</Text><Text style={s.hint}>{p.payer==='client'?'Pago pelo cliente':p.reimbursed?'Reembolso recebido':'Aguardando reembolso'}</Text>
+ {!p.reimbursed?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>open(p)} style={s.choice}><Text style={s.label}>Editar compra</Text></Pressable>:null}
+ {p.payer==='self'?confirm?.id===p.id?<><Text style={s.label}>{p.reimbursed?'Voltar este valor para pendente?':'Confirmar recebimento integral?'}</Text><PrimaryButton title="Confirmar" disabled={busy} onPress={()=>{void mutate(()=>markReimbursed(p.id,!p.reimbursed),p.reimbursed?'Reembolso voltou a ficar pendente.':'Reembolso registrado.');}}/><Pressable accessibilityRole="button" disabled={busy} style={s.choice} onPress={()=>C(null)}><Text style={s.label}>Cancelar</Text></Pressable></>:<Pressable accessibilityRole="button" disabled={busy} style={s.choice} onPress={()=>C(p)}><Text style={s.label}>{p.reimbursed?'Desfazer recebimento':'Marcar como recebido'}</Text></Pressable>:null}
+ </View>)}
+ </>}
+ </View>;
+}
+const s=StyleSheet.create({panel:{padding:24,gap:16},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:23,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text,minHeight:48},value:{fontSize:23,fontWeight:'700',color:colors.primary},input:{fontSize:18,minHeight:56,borderBottomWidth:1,borderColor:colors.muted,color:colors.text,padding:10},choice:{minHeight:48,borderRadius:12,padding:12,backgroundColor:colors.surface,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}});

@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 3) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 4) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -40,6 +40,24 @@ async function initialize() {
           );
           CREATE INDEX works_client_idx ON works(client_id);
           PRAGMA user_version = 3;
+        `);
+      });
+    }
+    if (version < 4) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE purchases (
+            id INTEGER PRIMARY KEY,
+            work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE RESTRICT,
+            description TEXT NOT NULL CHECK(length(trim(description)) BETWEEN 1 AND 150),
+            cents INTEGER NOT NULL CHECK(typeof(cents)='integer' AND cents BETWEEN 1 AND 999999999),
+            purchased_on TEXT NOT NULL,
+            payer TEXT NOT NULL CHECK(payer IN ('self','client')),
+            reimbursed INTEGER NOT NULL DEFAULT 0 CHECK(reimbursed IN (0,1)),
+            CHECK(payer='self' OR reimbursed=0)
+          );
+          CREATE INDEX purchases_work_idx ON purchases(work_id,purchased_on);
+          PRAGMA user_version = 4;
         `);
       });
     }
