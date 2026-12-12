@@ -9,7 +9,7 @@ async function initialize() {
     await db.execAsync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version > 6) throw new Error('Banco de dados criado por uma versão mais recente.');
+    if (version > 7) throw new Error('Banco de dados criado por uma versão mais recente.');
     if (version === 0) {
       await db.withTransactionAsync(async () => {
         await db.execAsync(`
@@ -119,6 +119,25 @@ async function initialize() {
           )
           BEGIN SELECT RAISE(ABORT,'work has financial history'); END;
           PRAGMA user_version = 6;
+        `);
+      });
+    }
+    if (version < 7) {
+      await db.withTransactionAsync(async () => {
+        await db.execAsync(`
+          CREATE TABLE quotes (
+            id INTEGER PRIMARY KEY,
+            client_name TEXT NOT NULL CHECK(length(trim(client_name)) BETWEEN 1 AND 100),
+            title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 100),
+            author TEXT NOT NULL,
+            issued_on TEXT NOT NULL,
+            validity_days INTEGER NOT NULL CHECK(validity_days BETWEEN 1 AND 365),
+            notes TEXT NOT NULL DEFAULT '',
+            items_json TEXT NOT NULL,
+            total_cents INTEGER NOT NULL CHECK(typeof(total_cents)='integer' AND total_cents BETWEEN 1 AND 999999999),
+            status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','sent','accepted','rejected'))
+          );
+          PRAGMA user_version = 7;
         `);
       });
     }

@@ -17,6 +17,7 @@ import { totalDue } from '@/database/team-types';
 import { FinancePanel } from '@/features/finance/finance-panel';
 import { listServiceEntries } from '@/database/finance';
 import { totalReceivable } from '@/database/finance-types';
+import { QuotesPanel } from '@/features/quotes/quotes-panel';
 import { colors } from '@/theme/minha-obra';
 
 type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
@@ -201,7 +202,7 @@ export default function HomeScreen() {
         <View style={styles.rule} />
         <Text style={styles.section}>Últimas movimentações</Text>
         {purchases===null?<Text style={styles.body}>Saldo de compras indisponível ou carregando.</Text>:purchases.length===0?<Text style={styles.body}>Nenhuma movimentação registrada.</Text>:purchases.slice(0,3).map(p=><Pressable key={p.id} accessibilityRole="button" onPress={()=>setPage('Compra')} style={styles.touch}><Text style={styles.label}>{p.description} · {visible?money(p.cents):'••••'}</Text><Text style={styles.body}>{p.work_title}</Text></Pressable>)}
-      </View> : page === 'Contas' ? <FinancePanel visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={()=>setPage('Compra')} onWorks={()=>setPage('Obras')} onTeam={()=>setPage('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} onWorks={()=>setPage('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>setPage('Obras')} /> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
+      </View> : page === 'Orçamento' ? <QuotesPanel author={name.trim()} visible={visible} /> : page === 'Contas' ? <FinancePanel visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={()=>setPage('Compra')} onWorks={()=>setPage('Obras')} onTeam={()=>setPage('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} onWorks={()=>setPage('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>setPage('Obras')} /> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
         <Text style={styles.section}>Proteção do aplicativo</Text>
         <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
         <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
