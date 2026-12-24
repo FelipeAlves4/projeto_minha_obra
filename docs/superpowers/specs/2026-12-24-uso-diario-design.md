@@ -16,7 +16,7 @@ Menos tropeços no registro do dia a dia, sem mudar marca, cálculos, esquema SQ
 3. Botões de ação secundária têm aparência diferente das opções de escolha.
 4. Formulário diz o que falta para salvar.
 5. Confirmação visível (toast do Android e faixa) ao salvar ou falhar.
-6. Lembrete no Início após 7 dias sem cópia confirmada. A data fica em um arquivo próprio, fora do banco; só é gravada quando o usuário confirma que guardou a cópia.
+6. Lembrete no Início a cada 3 semanas sem cópia confirmada, com "Lembrar depois". A data fica em um arquivo próprio, fora do banco; só é gravada quando o usuário confirma que guardou a cópia.
 
 ## Fora do escopo
 Toques em abas e em "‹ Início" continuam descartando o formulário aberto. Navegação por rotas, APK e vínculo Expo.

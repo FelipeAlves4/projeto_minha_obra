@@ -40,14 +40,19 @@ test('missingText lists what is missing in plain Portuguese', ()=>{
   assert.equal(missingText(['o valor','a obra']),'Para salvar, falta: o valor e a obra.');
   assert.equal(missingText(['o valor','o material','a obra']),'Para salvar, falta: o valor, o material e a obra.');
 });
-test('backup reminder: silent without records or with a recent copy', ()=>{
-  assert.equal(backupReminder(null,'2026-12-24',false),null);
-  assert.equal(backupReminder('2026-12-18','2026-12-24',true),null);
+test('backup reminder: silent without records or with a copy under 3 weeks old', ()=>{
+  assert.equal(backupReminder(null,'2026-12-24',false,null),null);
+  assert.equal(backupReminder('2026-12-04','2026-12-24',true,null),null);
 });
-test('backup reminder: never saved, corrupted or old copy', ()=>{
+test('backup reminder: never saved, corrupted or 3 weeks old', ()=>{
   const never='Você ainda não guardou uma cópia dos seus dados.';
-  assert.equal(backupReminder(null,'2026-12-24',true),never);
-  assert.equal(backupReminder('lixo','2026-12-24',true),never);
-  assert.equal(backupReminder('2026-12-17','2026-12-24',true),'Sua última cópia foi há 7 dias.');
-  assert.equal(backupReminder('2026-11-24','2026-12-24',true),'Sua última cópia foi há 30 dias.');
+  assert.equal(backupReminder(null,'2026-12-24',true,null),never);
+  assert.equal(backupReminder('lixo','2026-12-24',true,null),never);
+  assert.equal(backupReminder('2026-12-03','2026-12-24',true,null),'Sua última cópia foi há 21 dias.');
+});
+test('backup reminder: "later" silences it for 3 weeks, then it returns', ()=>{
+  assert.equal(backupReminder(null,'2026-12-24',true,'2026-12-24'),null);
+  assert.equal(backupReminder(null,'2026-12-24',true,'2026-12-04'),null);
+  assert.notEqual(backupReminder(null,'2026-12-24',true,'2026-12-03'),null);
+  assert.notEqual(backupReminder(null,'2026-12-24',true,'lixo'),null);
 });

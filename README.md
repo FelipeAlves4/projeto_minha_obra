@@ -24,6 +24,7 @@ npx tsc --noEmit
 npx expo lint
 npm run test:backup
 npm run test:ux
+node --test tests/finance.test.cjs
 npm run test:release
 npm run test:updates
 npx expo install --check

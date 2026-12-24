@@ -23,7 +23,7 @@ import { QuotesPanel } from '@/features/quotes/quotes-panel';
 import { exportBackup, pickBackup, importBackup } from '@/services/backup';
 import { countBackup, type Backup } from '@/database/backup-types';
 import { useAndroidBack } from '@/services/back';
-import { loadLastBackup, markBackup } from '@/services/backup-reminder';
+import { loadLastBackup, markBackup, loadPostponed, postponeReminder } from '@/services/backup-reminder';
 import { backupReminder } from '@/services/backup-reminder-core';
 import { displayDate, today } from '@/database/purchase-types';
 import { colors } from '@/theme/minha-obra';
@@ -77,10 +77,12 @@ export default function HomeScreen() {
   const [backupMessage, setBackupMessage] = useState('');
   const [pendingBackup, setPendingBackup] = useState<Backup | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const [postponed, setPostponed] = useState<string | null>(null);
   const [askBackupSaved, setAskBackupSaved] = useState(false);
   useEffect(() => {
     let active = true;
     void loadLastBackup().then(date => { if (active) setLastBackup(date); });
+    void loadPostponed().then(date => { if (active) setPostponed(date); });
     return () => { active = false; };
   }, []);
   const {phase: updatePhase, controller: updates} = useAppUpdates(step === 2 && !locked);
@@ -120,8 +122,8 @@ export default function HomeScreen() {
       setReceivable(null);
       setWorksError(false);
       listTeam().then(d=>{if(active)setTeamDue(totalDue(d.workers,d.shifts,d.payments));}).catch(()=>{if(active){setTeamDue(null);setTeamError(true);}});
-      Promise.all([listWorks(),listPurchases(),listServiceEntries()]).then(([w,p,e])=>{
-        if(active){setWorks(w);setPurchases(p);setReceivable(totalReceivable(w,p,e));}
+      Promise.all([listWorks(),listPurchases(),listServiceEntries(),listTeam()]).then(([w,p,e,team])=>{
+        if(active){setWorks(w);setPurchases(p);setReceivable(totalReceivable(w,p,team.shifts,e));}
       }).catch(()=>{if(active){setWorksError(true);setPurchases(null);setReceivable(null);}});
     });
     return () => { active = false; };
@@ -281,7 +283,7 @@ export default function HomeScreen() {
     </View>
     <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
   </SafeAreaView>;
-  const reminder = purchases !== null && !worksError ? backupReminder(lastBackup, today(), works.length > 0) : null;
+  const reminder = purchases !== null && !worksError ? backupReminder(lastBackup, today(), works.length > 0, postponed) : null;
   return <SafeAreaView style={styles.safe}>
     <ScrollView key={page + ':' + (entry.workId ?? '') + ':' + (entry.create ? 'new' : '')} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
       <View style={[styles.header, page !== 'Início' && styles.compactHeader]}>
@@ -303,7 +305,7 @@ export default function HomeScreen() {
             <View style={styles.balanceText}>
               <Text style={styles.label}>A receber dos clientes</Text>
               <Text style={styles.money}>{!visible ? '••••••' : receivable === null ? '—' : money(receivable)}</Text>
-              <Text style={styles.note}>{worksError ? 'Não foi possível carregar' : receivable === null ? 'Carregando...' : 'Materiais e serviços pendentes'}</Text>
+              <Text style={styles.note}>{worksError ? 'Não foi possível carregar' : receivable === null ? 'Carregando...' : 'Materiais, mão de obra e diárias'}</Text>
             </View>
             <Text accessible={false} style={styles.chevron}>›</Text>
           </Pressable>
@@ -322,6 +324,7 @@ export default function HomeScreen() {
           <Text style={styles.label}>{reminder}</Text>
           <Text style={styles.body}>Se o celular quebrar ou sumir, só a cópia recupera suas contas.</Text>
           <SecondaryButton title="Guardar cópia agora" onPress={() => goTo('Configurações')} />
+          <SecondaryButton title="Lembrar depois" onPress={() => { setPostponed(today()); void postponeReminder(today()).catch(() => undefined); }} />
         </View> : null}
         <Text style={styles.section}>O que vamos fazer hoje?</Text>
         <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" accessibilityLabel={a.page === 'Orçamento' ? 'Novo orçamento' : a.label} onPress={() => goTo(a.page, { create: a.page !== 'Contas' })} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>

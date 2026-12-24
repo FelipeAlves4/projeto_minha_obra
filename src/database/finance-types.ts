@@ -1,4 +1,4 @@
-import {money, pending, type Purchase} from './purchase-types';
+import {money, parseMoney, pending, type Purchase} from './purchase-types';
 import {positiveCents,validDay,shiftValue,type Shift} from './team-types';
 import type {Work} from './work-types';
 export type EntryKind='charge'|'receipt';
@@ -16,21 +16,28 @@ export function summarize(workId:number,purchases:Purchase[],shifts:Shift[],entr
  const reimbursements=pending(p), reimbursed=advanced-reimbursements;
  const charges=e.filter(x=>x.kind==='charge').reduce((a,x)=>a+x.cents,0);
  const receipts=e.filter(x=>x.kind==='receipt').reduce((a,x)=>a+x.cents,0);
- const serviceBalance=charges-receipts;
  const laborCost=shifts.filter(x=>x.work_id===workId).reduce((a,x)=>a+shiftValue(x),0);
+ // O cliente paga a mão de obra do responsável (charges) e as diárias dos ajudantes (laborCost).
+ const serviceBalance=charges+laborCost-receipts;
  return {materials,advanced,reimbursements,reimbursed,charges,receipts,serviceBalance,laborCost,due:reimbursements+Math.max(0,serviceBalance),credit:Math.max(0,-serviceBalance)};
 }
-export function totalReceivable(works:Work[],purchases:Purchase[],entries:ServiceEntry[]){
- return works.reduce((a,w)=>a+summarize(w.id,purchases,[],entries).due,0);
+export function totalReceivable(works:Work[],purchases:Purchase[],shifts:Shift[],entries:ServiceEntry[]){
+ return works.reduce((a,w)=>a+summarize(w.id,purchases,shifts,entries).due,0);
 }
-export function settlementMessage(work:Work,purchases:Purchase[],entries:ServiceEntry[]){
- const s=summarize(work.id,purchases,[],entries);
+export function daysTotal(days:string,rate:string):number|null{
+ const count=days.trim();
+ const cents=parseMoney(rate);
+ if(cents===null||!/^\d{1,3}(?:[,.][05])?$/.test(count))return null;
+ const total=Math.ceil(Number(count.replace(',','.'))*cents);
+ return total>0&&total<=999999999?total:null;
+}
+export function settlementMessage(work:Work,purchases:Purchase[],shifts:Shift[],entries:ServiceEntry[]){
+ const s=summarize(work.id,purchases,shifts,entries);
  const pendingItems=purchases.filter(p=>p.work_id===work.id&&p.payer==='self'&&!p.reimbursed);
  return ['Olá, '+work.client_name+'! Segue o acerto da obra '+work.title+'.','',
- 'Materiais adiantados pendentes:',...pendingItems.map(p=>'- '+p.description+': '+money(p.cents)),
- 'Total de materiais a reembolsar: '+money(s.reimbursements),'',
- 'Serviços lançados: '+money(s.charges),'Recebido pelos serviços: '+money(s.receipts),
- 'Saldo de serviços a receber: '+money(Math.max(0,s.serviceBalance)),
- ...(s.credit?['Crédito de serviços (não abatido dos materiais): '+money(s.credit)]:[]),
+ ...(pendingItems.length?['Materiais que paguei:',...pendingItems.map(p=>'- '+p.description+': '+money(p.cents)),'Total de materiais: '+money(s.reimbursements),'']:[]),
+ 'Mão de obra: '+money(s.charges+s.laborCost),
+ ...(s.receipts?['Já recebido pela mão de obra: '+money(s.receipts)]:[]),
+ ...(s.credit?['Crédito a seu favor (não abatido dos materiais): '+money(s.credit)]:[]),
  '', 'Total a receber: '+money(s.due),'Obrigado!'].join('\n');
 }
