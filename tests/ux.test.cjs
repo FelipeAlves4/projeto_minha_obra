@@ -12,7 +12,7 @@ execFileSync(process.execPath, [path.join(root,'node_modules/typescript/bin/tsc'
   path.join(root,'src/utils/form.ts'),
   path.join(root,'src/services/backup-reminder-core.ts')]);
 const {maskDate,yesterday,today,parseDate,displayDate} = require(path.join(build,'database/purchase-types.js'));
-const {missingText} = require(path.join(build,'utils/form.js'));
+const {missingText,matchesSearch} = require(path.join(build,'utils/form.js'));
 const {backupReminder} = require(path.join(build,'services/backup-reminder-core.js'));
 after(()=>fs.rmSync(build,{recursive:true,force:true}));
 
@@ -55,4 +55,9 @@ test('backup reminder: "later" silences it for 3 weeks, then it returns', ()=>{
   assert.equal(backupReminder(null,'2026-12-24',true,'2026-12-04'),null);
   assert.notEqual(backupReminder(null,'2026-12-24',true,'2026-12-03'),null);
   assert.notEqual(backupReminder(null,'2026-12-24',true,'lixo'),null);
+});
+test('matchesSearch ignores case and accents', ()=>{
+  assert.equal(matchesSearch('Área de serviço · Antônia','area de SERVICO'),true);
+  assert.equal(matchesSearch('Área de serviço','  antonia '),false);
+  assert.equal(matchesSearch('Qualquer obra',''),true);
 });

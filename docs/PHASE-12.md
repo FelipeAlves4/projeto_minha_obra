@@ -4,6 +4,8 @@ Botão voltar do Android, datas com Hoje/Ontem, ações secundárias com aparên
 
 A data da última cópia fica em `ultima-copia.txt`, fora do SQLite, e só é gravada quando o usuário confirma que guardou o arquivo.
 
+Com mais de 3 obras, compra e diária mostram só a obra escolhida, com "Escolher obra" e busca (ignora acentos). Na aba Obras os cartões são compactos, abrem com um toque e as concluídas ficam em uma seção separada.
+
 Limite conhecido: tocar em uma aba ou em "‹ Início" ainda descarta o formulário aberto sem perguntar.
 
 ## Testar no Android (não testado em aparelho)
@@ -14,6 +16,9 @@ Limite conhecido: tocar em uma aba ou em "‹ Início" ainda descarta o formulá
 - [ ] Mensagem na tela ao salvar.
 - [ ] Guardar cópia, responder "Sim, guardei", fechar e reabrir: lembrete some.
 - [ ] Teclado aberto não cobre o botão Salvar.
+- [ ] Com 10 obras: escolher a obra pela busca em uma compra e em uma diária, com o teclado aberto.
+- [ ] Voltar com a lista de obras aberta fecha só a lista.
+- [ ] Aba Obras: abrir um cartão, editar, concluir, abrir "Obras concluídas" e reabrir.
 
 Verificações automáticas: `npm run test:ux`, além das anteriores.
 

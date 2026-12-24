@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {PrimaryButton,SecondaryButton} from '@/components/ui/primary-button';
+import {WorkPicker} from '@/components/ui/work-picker';
 import {DateField} from '@/components/ui/date-field';
 import {notify} from '@/services/notify';
 import {useAndroidBack,confirmDiscard} from '@/services/back';
@@ -50,7 +51,7 @@ export function PurchasesPanel({accounts,onWorks,onChanged,visible,initialNew=fa
  {form?<><Text style={s.title}>{form.id===null?'Nova compra':'Editar compra'}</Text>
  <Text style={s.label}>Quanto gastou? (R$)</Text><TextInput accessibilityLabel="Valor em reais" keyboardType="decimal-pad" style={s.amount} value={form.amount} editable={!busy} maxLength={10} onChangeText={amount=>F({...form,amount})} placeholder="0,00" placeholderTextColor={colors.muted}/>
  <Text style={s.label}>O que comprou?</Text><TextInput accessibilityLabel="Material" style={s.input} value={form.description} maxLength={150} editable={!busy} onChangeText={description=>F({...form,description})} placeholder="Ex.: 3 sacos de cimento" placeholderTextColor={colors.muted}/>
- <Text style={s.label}>Para qual obra?</Text>{works.filter(w=>w.status==='active'||(form.id!==null&&w.id===rows.find(p=>p.id===form.id)?.work_id)).map(w=><Pressable key={w.id} disabled={busy} accessibilityRole="radio" accessibilityState={{checked:w.id===form.workId}} onPress={()=>F({...form,workId:w.id})} style={[s.choice,w.id===form.workId&&s.selected]}><Text style={s.label}>{w.id===form.workId?'✓ ':''}{w.title}</Text><Text style={s.hint}>{w.client_name}</Text></Pressable>)}
+ <Text style={s.label}>Para qual obra?</Text><WorkPicker works={works.filter(w=>w.status==='active'||(form.id!==null&&w.id===rows.find(p=>p.id===form.id)?.work_id))} value={form.workId} disabled={busy} onChange={workId=>F({...form,workId})}/>
  <Text style={s.label}>Quem pagou?</Text>{(['self','client'] as const).map(p=><Pressable key={p} disabled={busy} accessibilityRole="radio" accessibilityState={{checked:form.payer===p}} style={[s.choice,form.payer===p&&s.selected]} onPress={()=>F({...form,payer:p})}><Text style={s.label}>{form.payer===p?'✓ ':''}{p==='self'?'Eu paguei — cliente me devolve':'Cliente já pagou'}</Text></Pressable>)}
  <DateField accessibilityLabel="Data da compra" value={form.date} disabled={busy} onChange={date=>F({...form,date})}/>
  {missing?<Text style={s.hint}>{missing}</Text>:null}
