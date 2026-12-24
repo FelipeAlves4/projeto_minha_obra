@@ -1,6 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
-import {PrimaryButton} from '@/components/ui/primary-button';
+import {PrimaryButton,SecondaryButton} from '@/components/ui/primary-button';
+import {DateField} from '@/components/ui/date-field';
+import {notify} from '@/services/notify';
+import {useAndroidBack,confirmDiscard} from '@/services/back';
+import {Notice} from '@/components/ui/notice';
+import {missingText} from '@/utils/form';
 import {colors} from '@/theme/minha-obra';
 import {listWorks} from '@/database/works';
 import type {Work} from '@/database/work-types';
@@ -21,13 +26,14 @@ export function TeamPanel({daily,visible,onChanged,onWorks,initialNew=false}:{da
  const guard=useRef(false);
  const [loadFailed,setLoadFailed]=useState(false),[retry,setRetry]=useState(0);
  const show=(n:number)=>visible?money(n):'••••';
+ useAndroidBack(()=>{if(busy)return true;if(confirm){C(null);return true;}if(form){confirmDiscard(!!(form.name||form.amount),()=>{F(null);E('');});return true;}if(selected!==null){S(null);return true;}return false;});
  async function refresh(){const [d,w]=await Promise.all([listTeam(),listWorks()]);D(d);W(w);}
  useEffect(()=>{let active=true;Promise.all([listTeam(),listWorks()]).then(([d,w])=>{if(active){D(d);W(w);if(initialNew&&daily&&d.workers.some(x=>x.active)&&w.some(x=>x.status==='active'))F(newShift(d.workers,w));}}).catch(()=>{if(active){setLoadFailed(true);E('Não foi possível carregar a equipe.');}}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[daily,initialNew,retry]);
  function open(f:Form){E('');N('');C(null);F(f);}
  async function mutate(action:()=>Promise<void>,message='Registro salvo.'){
  if(guard.current)return;guard.current=true;B(true);E('');N('');
- try{await action();F(null);C(null);N(message);onChanged();try{await refresh();}catch{E('Alteração salva. Reabra a tela para atualizar.');}}
- catch{E('Não foi possível salvar. Confira os campos. Uma pessoa pode trabalhar no máximo uma diária por dia, inclusive entre obras.');}
+ try{await action();F(null);C(null);N(message);notify(message);onChanged();try{await refresh();}catch{E('Alteração salva. Reabra a tela para atualizar.');}}
+ catch{E('Não foi possível salvar. Confira os campos. Uma pessoa pode trabalhar no máximo uma diária por dia, inclusive entre obras.');notify('Não foi possível salvar. Cada pessoa faz no máximo uma diária por dia.');}
  finally{guard.current=false;B(false);}
  }
  function submit(){if(!form)return;const f=form,cents=parseMoney(f.amount),day=parseDate(f.date);
@@ -37,22 +43,26 @@ export function TeamPanel({daily,visible,onChanged,onWorks,initialNew=false}:{da
  }
  const active=data.workers.filter(w=>w.active),activeWorks=works.filter(w=>w.status==='active');
  const choose=(label:string,checked:boolean,action:()=>void,key?:string|number)=><Pressable key={key} accessibilityRole="radio" accessibilityState={{checked}} disabled={busy} style={[s.choice,checked&&s.selected]} onPress={action}><Text style={s.label}>{checked?'✓ ':''}{label}</Text></Pressable>;
- const link=(label:string,action:()=>void)=><Pressable accessibilityRole="button" disabled={busy} onPress={action} style={s.choice}><Text style={s.label}>{label}</Text></Pressable>;
+ const link=(label:string,action:()=>void)=><SecondaryButton title={label} disabled={busy} onPress={action}/>;
+ const missing=form?missingText((form.kind==='worker'
+ ?[form.name.trim()?'':'o nome',parseMoney(form.amount)===null?'o valor da diária':'']
+ :[form.worker===null?'o trabalhador':'',form.kind==='shift'&&form.work===null?'a obra':'',form.kind==='payment'&&parseMoney(form.amount)===null?'o valor':'',parseDate(form.date)===null?'uma data válida':'']).filter(Boolean)):'';
  const start=weekStart(today()),worker= data.workers.find(w=>w.id===selected);
  if(loading)return <ActivityIndicator color={colors.primary}/>;
  if(loadFailed)return <View style={s.panel}><Text accessibilityRole="alert" style={s.error}>{error}</Text><PrimaryButton title="Tentar novamente" onPress={()=>{L(true);setLoadFailed(false);E('');setRetry(v=>v+1);}}/></View>;
  return <View style={s.panel}>
  {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
  {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
- {notice?<Text accessibilityRole="alert" style={s.hint}>{notice}</Text>:null}
+ <Notice text={notice}/>
  {confirm?<View style={s.item}><Text style={s.label}>{confirm.label}</Text><PrimaryButton title="Confirmar" disabled={busy} onPress={()=>{void mutate(confirm.action,'Alteração registrada.');}}/>{link('Cancelar',()=>C(null))}</View>:form?<><Text style={s.title}>{form.kind==='worker'?(form.id===null?'Novo trabalhador':'Editar trabalhador'):form.kind==='shift'?'Anotar diária':'Registrar pagamento'}</Text>
  {form.kind==='worker'?<><Text style={s.label}>Nome</Text><TextInput accessibilityLabel="Nome do trabalhador" value={form.name} editable={!busy} maxLength={100} onChangeText={name=>F({...form,name})} style={s.input} placeholder="Ex.: Carlos" placeholderTextColor={colors.muted}/></>:<><Text style={s.label}>Trabalhador</Text>{(form.kind==='shift'?active:data.workers).map(w=>choose(w.name,form.worker===w.id,()=>F({...form,worker:w.id}),w.id))}
- <Text style={s.label}>Data (dia/mês/ano)</Text><TextInput accessibilityLabel="Data" style={s.input} maxLength={10} value={form.date} editable={!busy} onChangeText={date=>F({...form,date})}/></>}
+ <DateField value={form.date} disabled={busy} onChange={date=>F({...form,date})}/></>}
  {form.kind==='shift'?<><Text style={s.label}>Obra</Text>{activeWorks.map(w=>choose(w.title,form.work===w.id,()=>F({...form,work:w.id}),w.id))}
  <Text style={s.label}>Quanto trabalhou?</Text>{choose('Diária inteira',form.units===2,()=>F({...form,units:2}))}{choose('Meia diária',form.units===1,()=>F({...form,units:1}))}
  {form.worker!==null?<Text style={s.amount}>{show(form.units===2?(active.find(w=>w.id===form.worker)?.rate_cents??0):Math.ceil((active.find(w=>w.id===form.worker)?.rate_cents??0)/2))}</Text>:null}
  </>:<><Text style={s.label}>{form.kind==='worker'?'Valor da diária (R$)':'Valor pago (R$)'}</Text><TextInput accessibilityLabel="Valor em reais" keyboardType="decimal-pad" style={s.input} maxLength={10} value={form.amount} editable={!busy} onChangeText={amount=>F({...form,amount})} placeholder="0,00" placeholderTextColor={colors.muted}/>
  {form.kind==='payment'?<>{choose('Pagamento',form.paymentKind==='payment',()=>F({...form,paymentKind:'payment'}))}{choose('Adiantamento / vale',form.paymentKind==='advance',()=>F({...form,paymentKind:'advance'}))}<Text style={s.hint}>Registre somente valores que já foram entregues ao trabalhador.</Text></>:<Text style={s.hint}>Alterar a diária não muda os dias já registrados.</Text>}</>}
+ {missing?<Text style={s.hint}>{missing}</Text>:null}
  <PrimaryButton title={busy?'Salvando...':'Salvar'} disabled={busy||(form.kind==='worker'?(!form.name.trim()||parseMoney(form.amount)===null):form.worker===null||parseDate(form.date)===null||(form.kind==='shift'?form.work===null:parseMoney(form.amount)===null))} onPress={submit}/>{link('Cancelar',()=>{F(null);E('');})}
  </>:worker?<><Text style={s.title}>{worker.name}</Text><Text style={s.hint}>Diária atual: {show(worker.rate_cents)}</Text>
  <Text style={s.label}>Saldo acumulado</Text><Text style={s.amount}>{show(Math.abs(balance(worker.id,data.shifts,data.payments)))}</Text><Text style={s.hint}>{balance(worker.id,data.shifts,data.payments)<0?'Crédito de adiantamento': 'A pagar'}</Text>

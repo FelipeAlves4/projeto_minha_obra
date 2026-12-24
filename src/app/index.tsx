@@ -5,7 +5,7 @@ import { BrandLogo } from '@/components/ui/brand-logo';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadProfile, saveProfile, setProtection } from '@/database/profile';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PrimaryButton } from '@/components/ui/primary-button';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/primary-button';
 import { authenticateDevice } from '@/services/device-auth';
 import { WorksPanel } from '@/features/works/works-panel';
 import { listWorks } from '@/database/works';
@@ -22,6 +22,10 @@ import { totalReceivable } from '@/database/finance-types';
 import { QuotesPanel } from '@/features/quotes/quotes-panel';
 import { exportBackup, pickBackup, importBackup } from '@/services/backup';
 import { countBackup, type Backup } from '@/database/backup-types';
+import { useAndroidBack } from '@/services/back';
+import { loadLastBackup, markBackup } from '@/services/backup-reminder';
+import { backupReminder } from '@/services/backup-reminder-core';
+import { displayDate, today } from '@/database/purchase-types';
 import { colors } from '@/theme/minha-obra';
 import { useAppUpdates } from '@/features/updates/use-app-updates';
 import { UpdatesCard } from '@/features/updates/updates-card';
@@ -72,6 +76,13 @@ export default function HomeScreen() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState('');
   const [pendingBackup, setPendingBackup] = useState<Backup | null>(null);
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const [askBackupSaved, setAskBackupSaved] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void loadLastBackup().then(date => { if (active) setLastBackup(date); });
+    return () => { active = false; };
+  }, []);
   const {phase: updatePhase, controller: updates} = useAppUpdates(step === 2 && !locked);
   const [dismissedUpdate, setDismissedUpdate] = useState(false);
   const updateRestarting = updatePhase === 'restarting';
@@ -119,8 +130,15 @@ export default function HomeScreen() {
   function goTo(next: Page, options: Omit<Entry, 'page'> = {}) {
     if (backupRef.current || updates.getSnapshot() === 'restarting' || (next === page && !options.create && options.workId === undefined)) return;
     setPendingBackup(null);
+    setAskBackupSaved(false);
     setEntry({ page: next, ...options });
   }
+  useAndroidBack(() => {
+    if (updateRestarting || backupRef.current) return true;
+    if (step === 1) { setError(''); setStep(0); return true; }
+    if (step === 2 && !locked && page !== 'Início') { goTo('Início'); return true; }
+    return false;
+  });
   const activeWorks = works.filter(w => w.status === 'active');
 
   async function authenticate(mode: 'unlock' | 'enable' | 'disable') {
@@ -156,7 +174,7 @@ export default function HomeScreen() {
     try {
       if (action === 'export') {
         await exportBackup();
-        setBackupMessage('Confira se o arquivo foi salvo fora do aplicativo. O menu pode ter sido cancelado.');
+        setAskBackupSaved(true);
       } else if (action === 'pick') {
         setPendingBackup(null);
         const file = await pickBackup();
@@ -177,6 +195,17 @@ export default function HomeScreen() {
     } finally {
       backupRef.current = false;
       setBackupBusy(false);
+    }
+  }
+
+  async function confirmBackupSaved() {
+    setAskBackupSaved(false);
+    try {
+      await markBackup(today());
+      setLastBackup(today());
+      setBackupMessage('Ótimo. A data da cópia foi anotada.');
+    } catch {
+      setBackupMessage('A cópia continua guardada, mas não foi possível anotar a data.');
     }
   }
 
@@ -252,6 +281,7 @@ export default function HomeScreen() {
     </View>
     <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
   </SafeAreaView>;
+  const reminder = purchases !== null && !worksError ? backupReminder(lastBackup, today(), works.length > 0) : null;
   return <SafeAreaView style={styles.safe}>
     <ScrollView key={page + ':' + (entry.workId ?? '') + ':' + (entry.create ? 'new' : '')} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
       <View style={[styles.header, page !== 'Início' && styles.compactHeader]}>
@@ -288,6 +318,11 @@ export default function HomeScreen() {
           </Pressable>
           {worksError || teamError ? <Pressable accessibilityRole="button" style={styles.touch} onPress={() => setWorksRevision(v => v + 1)}><Text style={styles.link}>Atualizar valores</Text></Pressable> : null}
         </View>
+        {reminder ? <View style={styles.backupPreview}>
+          <Text style={styles.label}>{reminder}</Text>
+          <Text style={styles.body}>Se o celular quebrar ou sumir, só a cópia recupera suas contas.</Text>
+          <SecondaryButton title="Guardar cópia agora" onPress={() => goTo('Configurações')} />
+        </View> : null}
         <Text style={styles.section}>O que vamos fazer hoje?</Text>
         <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" accessibilityLabel={a.page === 'Orçamento' ? 'Novo orçamento' : a.label} onPress={() => goTo(a.page, { create: a.page !== 'Contas' })} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <View style={styles.circle}><SymbolView name={a.icon} size={26} tintColor={colors.accent} /></View>
@@ -321,6 +356,12 @@ export default function HomeScreen() {
         <Text style={styles.body}>Guarde suas obras, compras, diárias, pagamentos e orçamentos em um arquivo. Você não precisa pagar por um servidor.</Text>
         <Text style={styles.note}>O arquivo contém dados privados sem senha. Guarde no seu Drive pessoal ou em outro local seguro, fora do aplicativo.</Text>
         <PrimaryButton title={backupBusy ? 'Aguarde...' : 'Guardar cópia dos dados'} disabled={backupBusy || authBusy || updateRestarting || Platform.OS === 'web' || !!pendingBackup} onPress={() => { void handleBackup('export'); }} />
+        {askBackupSaved ? <View style={styles.backupPreview}>
+          <Text style={styles.label}>A cópia foi guardada fora do aplicativo?</Text>
+          <PrimaryButton title="Sim, guardei" onPress={() => { void confirmBackupSaved(); }} />
+          <SecondaryButton title="Ainda não" onPress={() => setAskBackupSaved(false)} />
+        </View> : null}
+        {lastBackup ? <Text style={styles.note}>Última cópia confirmada: {displayDate(lastBackup)}</Text> : null}
         <Text style={styles.body}>Trocou de celular? Recupere a cópia antes de cadastrar novos registros. Seu nome e a proteção do celular são configurados separadamente.</Text>
         {!pendingBackup ? <PrimaryButton title="Recuperar uma cópia" disabled={backupBusy || authBusy || updateRestarting || Platform.OS === 'web'} onPress={() => { void handleBackup('pick'); }} /> : <View style={styles.backupPreview}>
           <Text style={styles.label}>Cópia identificada</Text>

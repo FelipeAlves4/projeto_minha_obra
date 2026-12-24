@@ -11,9 +11,14 @@ export function parseMoney(value: string): number | null {
 export function money(cents: number) {
   return (cents/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 }
-export function today() {
-  const d=new Date();
+function isoDay(d: Date) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
+export function today() {return isoDay(new Date());}
+export function yesterday() {const d=new Date();d.setDate(d.getDate()-1);return isoDay(d);}
+export function maskDate(value: string) {
+  const d=value.replace(/\D/g,'').slice(0,8);
+  return [d.slice(0,2),d.slice(2,4),d.slice(4)].filter(Boolean).join('/');
 }
 export function displayDate(date: string) {return date.split('-').reverse().join('/');}
 export function parseDate(value:string): string|null {

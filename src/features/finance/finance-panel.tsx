@@ -1,6 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
-import {PrimaryButton} from '@/components/ui/primary-button';
+import {PrimaryButton,SecondaryButton} from '@/components/ui/primary-button';
+import {DateField} from '@/components/ui/date-field';
+import {notify} from '@/services/notify';
+import {useAndroidBack,confirmDiscard} from '@/services/back';
+import {Notice} from '@/components/ui/notice';
+import {missingText} from '@/utils/form';
 import {colors} from '@/theme/minha-obra';
 import {listWorks} from '@/database/works';
 import type {Work} from '@/database/work-types';
@@ -24,13 +29,18 @@ export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam,initi
  const guard=useRef(false);
  useEffect(()=>{let active=true;load().then(d=>{if(active)D(d);}).catch(()=>{if(active)E('Não foi possível carregar as contas.');}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[retry]);
  const show=(n:number)=>visible?money(n):'••••';
- const link=(label:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={action} style={s.choice}><Text style={s.label}>{label}</Text></Pressable>;
+ const link=(label:string,action:()=>void,disabled=false)=><SecondaryButton title={label} disabled={busy||disabled} onPress={action}/>;
+ useAndroidBack(()=>{if(busy)return true;
+ if(form){confirmDiscard(!!(form.amount||(form.kind==='charge'&&form.description)),()=>F(null));return true;}
+ if(confirm!==null){C(null);return true;}if(preview){P(false);return true;}
+ if(selected!==null&&selected!==initialWorkId){S(null);N('');E('');return true;}return false;});
  async function mutate(action:()=>Promise<void>,message:string){
  if(guard.current)return;guard.current=true;B(true);E('');N('');
- try{await action();F(null);C(null);P(false);N(message);onChanged();try{D(await load());}catch{D(null);E('Registro salvo. Atualize a tela antes de continuar.');}}
- catch{E('Não foi possível salvar. Confira os campos e tente novamente.');}
+ try{await action();F(null);C(null);P(false);N(message);notify(message);onChanged();try{D(await load());}catch{D(null);E('Registro salvo. Atualize a tela antes de continuar.');}}
+ catch{E('Não foi possível salvar. Confira os campos e tente novamente.');notify('Não foi possível salvar.');}
  finally{guard.current=false;B(false);}
  }
+ const missing=form?missingText([form.description.trim()?'':'a descrição',parseMoney(form.amount)===null?'o valor':'',parseDate(form.date)===null?'uma data válida':''].filter(Boolean)):'';
  if(loading)return <ActivityIndicator color={colors.primary}/>;
  if(!data)return <View style={s.panel}><Text accessibilityRole="alert" style={s.error}>{error||'Contas indisponíveis.'}</Text><PrimaryButton title="Tentar novamente" onPress={()=>{L(true);E('');T(v=>v+1);}}/></View>;
  const work=data.works.find(w=>w.id===selected);
@@ -42,12 +52,13 @@ export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam,initi
  async function share(){if(!visible||!message||guard.current)return;guard.current=true;B(true);E('');try{await Share.share({message});}catch{E('Não foi possível abrir o compartilhamento.');}finally{guard.current=false;B(false);}}
  return <View style={s.panel}>
  {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
- {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}{notice?<Text accessibilityRole="alert" style={s.hint}>{notice}</Text>:null}
+ {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}<Notice text={notice}/>
  {work&&summary?form?<><Text style={s.title}>{form.kind==='charge'?'Lançar serviço':'Registrar recebimento'}</Text><Text style={s.hint}>{work.title} · {work.client_name}</Text>
  <Text style={s.label}>Descrição</Text><TextInput accessibilityLabel="Descrição" style={s.input} value={form.description} maxLength={150} editable={!busy} onChangeText={description=>F({...form,description})} placeholder="Ex.: Instalação elétrica" placeholderTextColor={colors.muted}/>
  <Text style={s.label}>Valor (R$)</Text><TextInput accessibilityLabel="Valor em reais" keyboardType="decimal-pad" style={s.input} value={form.amount} maxLength={10} editable={!busy} onChangeText={amount=>F({...form,amount})} placeholder="0,00" placeholderTextColor={colors.muted}/>
- <Text style={s.label}>Data (dia/mês/ano)</Text><TextInput accessibilityLabel="Data" style={s.input} value={form.date} maxLength={10} editable={!busy} onChangeText={date=>F({...form,date})}/>
+ <DateField value={form.date} disabled={busy} onChange={date=>F({...form,date})}/>
  <Text style={s.hint}>{form.kind==='charge'?'Informe o valor combinado com o cliente, sem incluir materiais que serão reembolsados separadamente.':'Registre somente dinheiro já recebido por serviços. Reembolso de material é registrado em Compras.'}</Text>
+ {missing?<Text style={s.hint}>{missing}</Text>:null}
  <PrimaryButton title={busy?'Salvando...':'Salvar'} disabled={busy||!form.description.trim()||parseMoney(form.amount)===null||parseDate(form.date)===null} onPress={submit}/>{link('Cancelar',()=>F(null))}
  </>:<>
  {link('‹ Todas as obras',()=>{S(null);P(false);C(null);N('');E('');})}

@@ -23,6 +23,7 @@ A prévia web é somente para testes visuais e usa armazenamento em memória. No
 npx tsc --noEmit
 npx expo lint
 npm run test:backup
+npm run test:ux
 npm run test:release
 npm run test:updates
 npx expo install --check

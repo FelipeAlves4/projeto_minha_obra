@@ -48,6 +48,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test:backup": "node --test tests/backup.test.cjs",
+    "test:ux": "node --test tests/ux.test.cjs",
     "test:release": "node scripts/check-release.cjs",
     "test:updates": "node --test tests/updates.test.cjs",
     "check:ota": "node scripts/check-update-config.cjs",

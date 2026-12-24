@@ -48,7 +48,14 @@
     },
     "updates": {
       "checkAutomatically": "NEVER",
-      "fallbackToCacheTimeout": 0
-    }
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/c2a0af49-d3eb-465c-a5f8-cef71d827297"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c2a0af49-d3eb-465c-a5f8-cef71d827297"
+      }
+    },
+    "owner": "felipealves4"
   }
 }
