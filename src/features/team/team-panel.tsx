@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {PrimaryButton,SecondaryButton} from '@/components/ui/primary-button';
+import {WorkPicker} from '@/components/ui/work-picker';
 import {DateField} from '@/components/ui/date-field';
 import {notify} from '@/services/notify';
 import {useAndroidBack,confirmDiscard} from '@/services/back';
@@ -57,7 +58,7 @@ export function TeamPanel({daily,visible,onChanged,onWorks,initialNew=false}:{da
  {confirm?<View style={s.item}><Text style={s.label}>{confirm.label}</Text><PrimaryButton title="Confirmar" disabled={busy} onPress={()=>{void mutate(confirm.action,'Alteração registrada.');}}/>{link('Cancelar',()=>C(null))}</View>:form?<><Text style={s.title}>{form.kind==='worker'?(form.id===null?'Novo trabalhador':'Editar trabalhador'):form.kind==='shift'?'Anotar diária':'Registrar pagamento'}</Text>
  {form.kind==='worker'?<><Text style={s.label}>Nome</Text><TextInput accessibilityLabel="Nome do trabalhador" value={form.name} editable={!busy} maxLength={100} onChangeText={name=>F({...form,name})} style={s.input} placeholder="Ex.: Carlos" placeholderTextColor={colors.muted}/></>:<><Text style={s.label}>Trabalhador</Text>{(form.kind==='shift'?active:data.workers).map(w=>choose(w.name,form.worker===w.id,()=>F({...form,worker:w.id}),w.id))}
  <DateField value={form.date} disabled={busy} onChange={date=>F({...form,date})}/></>}
- {form.kind==='shift'?<><Text style={s.label}>Obra</Text>{activeWorks.map(w=>choose(w.title,form.work===w.id,()=>F({...form,work:w.id}),w.id))}
+ {form.kind==='shift'?<><Text style={s.label}>Obra</Text><WorkPicker works={activeWorks} value={form.work} disabled={busy} onChange={work=>F({...form,work})}/>
  <Text style={s.label}>Quanto trabalhou?</Text>{choose('Diária inteira',form.units===2,()=>F({...form,units:2}))}{choose('Meia diária',form.units===1,()=>F({...form,units:1}))}
  {form.worker!==null?<Text style={s.amount}>{show(form.units===2?(active.find(w=>w.id===form.worker)?.rate_cents??0):Math.ceil((active.find(w=>w.id===form.worker)?.rate_cents??0)/2))}</Text>:null}
  </>:<><Text style={s.label}>{form.kind==='worker'?'Valor da diária (R$)':'Valor pago (R$)'}</Text><TextInput accessibilityLabel="Valor em reais" keyboardType="decimal-pad" style={s.input} maxLength={10} value={form.amount} editable={!busy} onChangeText={amount=>F({...form,amount})} placeholder="0,00" placeholderTextColor={colors.muted}/>

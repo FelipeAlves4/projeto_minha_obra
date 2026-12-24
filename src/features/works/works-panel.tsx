@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, Platform } from 'react-native';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/primary-button';
+import {matchesSearch} from '@/utils/form';
 import {notify} from '@/services/notify';
 import {useAndroidBack,confirmDiscard} from '@/services/back';
 import {Notice} from '@/components/ui/notice';
@@ -23,6 +24,7 @@ export function WorksPanel({ onChanged, onAccounts, initialNew=false }: { onChan
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const guard=useRef(false);
+  const [expanded,setExpanded]=useState<number|null>(null),[showDone,setShowDone]=useState(false);
   const interruptedWork=useRef<Form|null>(null);
   const [confirmWork,setConfirmWork]=useState<number|null>(null);
   const [loadFailed,setLoadFailed]=useState(false),[retry,setRetry]=useState(0);
@@ -65,9 +67,22 @@ export function WorksPanel({ onChanged, onAccounts, initialNew=false }: { onChan
   const missing=form?missingText(form.kind==='client'?(form.name.trim()?[]:['o nome do cliente']):[form.name.trim()?'':'o nome da obra',form.clientId===null?'o cliente':''].filter(Boolean)):'';
   if(loading)return <ActivityIndicator color={colors.primary}/>;
   if(loadFailed)return <View style={s.panel}><Text accessibilityRole="alert" style={s.error}>{error}</Text><PrimaryButton title="Tentar novamente" onPress={()=>{setLoading(true);setLoadFailed(false);setError('');setRetry(v=>v+1);}}/></View>;
-  const query=search.trim().toLowerCase();
-  const filteredClients=clients.filter(c=>c.name.toLowerCase().includes(query));
-  const filteredWorks=works.filter(w=>(w.title+' '+w.client_name).toLowerCase().includes(query));
+  const query=search.trim();
+  const filteredClients=clients.filter(c=>matchesSearch(c.name,query));
+  const filteredWorks=works.filter(w=>matchesSearch(w.title+' '+w.client_name,query));
+  const activeList=filteredWorks.filter(w=>w.status==='active'),doneList=filteredWorks.filter(w=>w.status!=='active');
+  // Na busca, as concluídas aparecem sem precisar abrir a seção.
+  const doneVisible=showDone||query!=='';
+  const card=(w:Work)=>{
+    const isOpen=expanded===w.id;
+    return <View key={w.id} style={s.card}>
+      <Pressable accessibilityRole="button" accessibilityLabel={w.title} accessibilityState={{expanded:isOpen}} disabled={busy} style={s.cardHead} onPress={()=>{setExpanded(isOpen?null:w.id);setConfirmWork(null);}}>
+        <View style={s.flex}><Text style={s.label}>{w.title}</Text><Text style={s.hint}>{w.client_name}</Text></View>
+        <Text accessible={false} style={s.chevron}>{isOpen?'▾':'›'}</Text>
+      </Pressable>
+      {isOpen?<View style={s.cardBody}>{w.address?<Text style={s.hint}>{w.address}</Text>:null}<PrimaryButton title="Ver contas da obra" disabled={busy} onPress={()=>onAccounts(w.id)}/>{confirmWork===w.id?<><Text style={s.hint}>{w.status==='active'?'Concluir esta obra? Os registros e valores pendentes serão mantidos.':'Reabrir esta obra?'}</Text><PrimaryButton title="Confirmar" disabled={busy} onPress={()=>{void toggle(w);}}/><SecondaryButton title="Cancelar" disabled={busy} onPress={()=>setConfirmWork(null)}/></>:<View style={s.row}><View style={s.flex}><SecondaryButton title="Editar" disabled={busy} onPress={()=>open({kind:'work',id:w.id,name:w.title,detail:w.address,clientId:w.client_id})}/></View><View style={s.flex}><SecondaryButton title={w.status==='active'?'Concluir':'Reabrir'} disabled={busy} onPress={()=>setConfirmWork(w.id)}/></View></View>}</View>:null}
+    </View>;
+  };
   return <View style={s.panel}>
     {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
     {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
@@ -86,11 +101,14 @@ export function WorksPanel({ onChanged, onAccounts, initialNew=false }: { onChan
       <PrimaryButton title={section==='clients'?'Cadastrar cliente':clients.length===0?'Cadastrar cliente e obra':'Cadastrar obra'} disabled={busy} onPress={()=>open(section==='clients'||clients.length===0?clientForm():workForm(clients.length===1?clients[0].id:null))}/>
       {section==='works'&&clients.length===0?<Text style={s.hint}>Comece pelo nome do cliente; a obra vem logo depois.</Text>:null}
       <TextInput accessibilityLabel="Buscar cadastro" placeholder="Buscar por nome" placeholderTextColor={colors.muted} style={s.input} value={search} onChangeText={setSearch}/>
-      {section==='clients'?filteredClients.map(c=><Pressable key={c.id} accessibilityRole="button" disabled={busy} style={s.item} onPress={()=>open({kind:'client',id:c.id,name:c.name,detail:c.phone,clientId:null})}><Text style={s.label}>{c.name}</Text><Text style={s.hint}>{c.phone||'Sem telefone'} · Editar</Text></Pressable>):filteredWorks.map(w=><View key={w.id} style={s.item}><Text style={s.label}>{w.title}</Text><Text style={s.hint}>{w.client_name} · {w.status==='active'?'Em andamento':'Concluída'}</Text>{w.address?<Text style={s.hint}>{w.address}</Text>:null}<PrimaryButton title="Ver contas da obra" disabled={busy} onPress={()=>onAccounts(w.id)}/>{confirmWork===w.id?<><Text style={s.hint}>{w.status==='active'?'Concluir esta obra? Os registros e valores pendentes serão mantidos.':'Reabrir esta obra?'}</Text><PrimaryButton title="Confirmar" disabled={busy} onPress={()=>{void toggle(w);}}/><SecondaryButton title="Cancelar" disabled={busy} onPress={()=>setConfirmWork(null)}/></>:<View style={s.row}><View style={s.flex}><SecondaryButton title="Editar" disabled={busy} onPress={()=>open({kind:'work',id:w.id,name:w.title,detail:w.address,clientId:w.client_id})}/></View><View style={s.flex}><SecondaryButton title={w.status==='active'?'Concluir':'Reabrir'} disabled={busy} onPress={()=>setConfirmWork(w.id)}/></View></View>}</View>)}
+      {section==='clients'?filteredClients.map(c=><Pressable key={c.id} accessibilityRole="button" disabled={busy} style={s.item} onPress={()=>open({kind:'client',id:c.id,name:c.name,detail:c.phone,clientId:null})}><Text style={s.label}>{c.name}</Text><Text style={s.hint}>{c.phone||'Sem telefone'} · Editar</Text></Pressable>):<>
+        {activeList.map(card)}
+        {doneList.length>0?<><SecondaryButton expanded={doneVisible} title={'Obras concluídas ('+doneList.length+')'} onPress={()=>setShowDone(v=>!v)}/>{doneVisible?doneList.map(card):null}</>:null}
+      </>}
       {(section==='clients'?filteredClients.length:filteredWorks.length)===0?<Text style={s.hint}>{query?'Nenhum cadastro encontrado.':'Nenhum cadastro ainda.'}</Text>:null}
     </>}
   </View>;
 }
 const s=StyleSheet.create({
-  panel:{padding:20,gap:16,backgroundColor:colors.white,flexGrow:1}, title:{fontSize:26,fontWeight:'700',color:colors.text},label:{fontSize:16,fontWeight:'600',color:colors.text},hint:{fontSize:16,color:colors.muted,lineHeight:24},error:{fontSize:16,color:'#9B2424'},input:{minHeight:56,borderBottomWidth:1,borderColor:colors.muted,fontSize:18,color:colors.text,padding:10},row:{flexDirection:'row',gap:8},flex:{flex:1},choice:{minHeight:48,borderRadius:12,backgroundColor:colors.surface,padding:12,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:8,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}
+  panel:{padding:20,gap:16,backgroundColor:colors.white,flexGrow:1}, title:{fontSize:26,fontWeight:'700',color:colors.text},label:{fontSize:16,fontWeight:'600',color:colors.text},hint:{fontSize:16,color:colors.muted,lineHeight:24},error:{fontSize:16,color:'#9B2424'},input:{minHeight:56,borderBottomWidth:1,borderColor:colors.muted,fontSize:18,color:colors.text,padding:10},row:{flexDirection:'row',gap:8},flex:{flex:1},card:{borderWidth:1,borderColor:colors.line,borderRadius:16},cardHead:{minHeight:64,padding:14,flexDirection:'row',alignItems:'center',gap:12},cardBody:{gap:8,padding:14,paddingTop:0},chevron:{fontSize:26,color:colors.accent},choice:{minHeight:48,borderRadius:12,backgroundColor:colors.surface,padding:12,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:8,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}
 });
