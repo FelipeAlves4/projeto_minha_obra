@@ -2,6 +2,10 @@
 
 Aplicativo simples de controle de obras, materiais, diárias, pagamentos e orçamentos para Android. Desenvolvido com Expo, React Native e SQLite. Os registros ficam no aparelho; não é necessária uma hospedagem, banco de dados remoto ou assinatura para utilizar o aplicativo instalado.
 
+## Identidade visual
+
+A marca oficial é a logo de trabalhador sobre o telhado, em preto e laranja. Consulte [DESIGN.md](DESIGN.md), a [prancha da marca](assets/brand/brand-sheet.png) e [fase 11 — continuidade](docs/PHASE-11.md).
+
 ## Desenvolvimento
 
 Na branch `feat/mobile-foundation`:

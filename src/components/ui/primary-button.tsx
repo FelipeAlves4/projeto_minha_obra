@@ -10,7 +10,7 @@ export function PrimaryButton({ title, onPress, disabled = false, light = false 
   </Pressable>;
 }
 const styles = StyleSheet.create({
-  button: { minHeight: 56, borderRadius: 32, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  button: { minHeight: 56, borderRadius: 32, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', padding: 16 },
   label: { fontSize: 17, fontWeight: '600', color: colors.white, textAlign: 'center' },
   light: { backgroundColor: colors.white }, darkText: { color: colors.primary }, dim: { opacity: 0.6 },
 });

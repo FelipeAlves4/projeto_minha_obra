@@ -1,5 +1,8 @@
 # Fase 10 — Atualizações remotas e identidade visual
 
+> Registro histórico: a identidade visual verde foi substituída pela oficial preta e laranja na [fase 11](PHASE-11.md). Os procedimentos de instalação e atualização continuam válidos; consulte DESIGN.md para a marca atual.
+
+
 ## Atualizações
 
 O módulo expo-updates foi instalado pelo Expo SDK 58. O perfil preview entrega APK no canal preview; o perfil family usa canal separado para o aparelho do pai (após testes). Ambos geram APKs Android. O runtimeVersion usa fingerprint: mudanças que tornam o código nativo incompatível exigem um novo APK. O app não promete aplicar uma atualização incompatível.

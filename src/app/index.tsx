@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SFSymbol, type AndroidSymbol } from 'expo-symbols';
 import { BrandLogo } from '@/components/ui/brand-logo';
@@ -225,13 +224,12 @@ export default function HomeScreen() {
     </View>
   </SafeAreaView>;
   if (step === 0) return <SafeAreaView style={styles.welcome}>
-    <StatusBar style="light" />
+    <StatusBar style="dark" />
     <View style={styles.hero}>
-      <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
       <BrandLogo />
       <Text style={styles.tagline}>Seu trabalho, suas contas.</Text>
     </View>
-    <PrimaryButton title="Começar" light onPress={() => setStep(1)} />
+    <PrimaryButton title="Começar" onPress={() => setStep(1)} />
   </SafeAreaView>;
   if (step === 1) return <SafeAreaView style={styles.safe}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.setup}>
@@ -246,14 +244,13 @@ export default function HomeScreen() {
     </ScrollView>
   </SafeAreaView>;
   if (locked) return <SafeAreaView style={styles.welcome}>
-    <StatusBar style="light" />
+    <StatusBar style="dark" />
     <View style={styles.hero}>
-      <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
       <BrandLogo />
       <Text style={styles.tagline}>Desbloqueie para acessar suas contas.</Text>
       {authMessage ? <Text accessibilityRole="alert" style={styles.tagline}>{authMessage}</Text> : null}
     </View>
-    <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} light disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
+    <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
   </SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
     <ScrollView key={page + ':' + (entry.workId ?? '') + ':' + (entry.create ? 'new' : '')} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
@@ -293,7 +290,7 @@ export default function HomeScreen() {
         </View>
         <Text style={styles.section}>O que vamos fazer hoje?</Text>
         <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" accessibilityLabel={a.page === 'Orçamento' ? 'Novo orçamento' : a.label} onPress={() => goTo(a.page, { create: a.page !== 'Contas' })} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-          <View style={styles.circle}><SymbolView name={a.icon} size={26} tintColor={colors.primary} /></View>
+          <View style={styles.circle}><SymbolView name={a.icon} size={26} tintColor={colors.accent} /></View>
           <Text style={styles.actionLabel}>{a.page === 'Orçamento' ? 'Novo orçamento' : a.label}</Text>
           <Text accessible={false} style={styles.actionArrow}>›</Text>
         </Pressable>)}</View>
@@ -338,26 +335,25 @@ export default function HomeScreen() {
       </View> : null}
     </ScrollView>
     <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: page === t }} disabled={backupBusy || updateRestarting} onPress={() => goTo(t)} style={[styles.tab, page === t && styles.selected]}>
-      {tabIcons[t] ? <SymbolView name={tabIcons[t]} size={22} tintColor={page===t?colors.primary:colors.muted} /> : null}
+      {tabIcons[t] ? <SymbolView name={tabIcons[t]} size={22} tintColor={page===t?colors.accent:colors.muted} /> : null}
       <Text style={[styles.tabLabel, page === t && styles.activeLabel]}>{t}</Text>
     </Pressable>)}</View>
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.white },
-  welcome: { flex: 1, backgroundColor: colors.primary, padding: 24 },
+  welcome: { flex: 1, backgroundColor: colors.surface, padding: 24 },
   hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
-  brandMark: { width: 116, height: 116 },
-  tagline: { color: '#D6E9E0', fontSize: 17, textAlign: 'center' },
+  tagline: { color: colors.muted, fontSize: 17, textAlign: 'center' },
   setup: { padding: 24, gap: 20 }, heading: { fontSize: 28, fontWeight: '700', color: colors.text },
   body: { fontSize: 16, lineHeight: 24, color: colors.muted }, label: { fontSize: 17, fontWeight: '600', color: colors.text },
   input: { borderBottomWidth: 1, borderColor: colors.muted, minHeight: 56, fontSize: 20, color: colors.text, paddingVertical: 12 },
-  note: { fontSize: 14, lineHeight: 21, color: colors.muted }, link: { color: colors.primary, fontSize: 17, fontWeight: '600' },
-  scroll: { flexGrow: 1, backgroundColor: colors.surface }, header: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 18 },
+  note: { fontSize: 14, lineHeight: 21, color: colors.muted }, link: { color: colors.accent, fontSize: 17, fontWeight: '600' },
+  scroll: { flexGrow: 1, backgroundColor: colors.surface }, header: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 18 },
   compactHeader: { paddingBottom: 16, gap: 8 },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent:'space-between', alignItems: 'center', gap: 8 },
   brandRow: { flexDirection:'row', alignItems:'center', gap:8 }, headerTools:{flexDirection:'row',flexWrap:'wrap',gap:4},
-  headerBack:{minHeight:48,justifyContent:'center',paddingHorizontal:4}, headerControl:{minHeight:48,justifyContent:'center',paddingHorizontal:8},
+  headerBack:{minHeight:48,justifyContent:'center',paddingHorizontal:4}, headerControl:{minHeight:48,justifyContent:'center',paddingHorizontal:6},
   touch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
   headerAction: { color: colors.white, fontSize: 16 }, greeting: { color: colors.white, fontSize: 26, fontWeight: '600' },
   content: { padding: 24, gap: 16, backgroundColor:colors.white, flexGrow:1 },
@@ -365,7 +361,7 @@ const styles = StyleSheet.create({
   balanceCard:{ backgroundColor:colors.white,borderRadius:20,padding:18,borderWidth:1,borderColor:colors.line,gap:14 },
   balanceRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:60}, balanceText:{flex:1,gap:4}, cardRule:{height:1,backgroundColor:colors.line},
   money: { fontSize: 34, fontWeight: '700', color: colors.primary, letterSpacing: -0.8 }, secondaryMoney:{fontSize:26,fontWeight:'700',color:colors.text},
-  chevron:{fontSize:30,color:colors.primary,fontWeight:'500'}, flex:{flex:1},
+  chevron:{fontSize:30,color:colors.accent,fontWeight:'500'}, flex:{flex:1},
   listCard:{backgroundColor:colors.white,borderRadius:20,padding:16,borderWidth:1,borderColor:colors.line,gap:8},
   historyLink:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:4},
   sectionRow:{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}, listRow:{minHeight:64,paddingVertical:12,borderTopWidth:1,borderColor:colors.line,flexDirection:'row',alignItems:'center',gap:12},
@@ -373,7 +369,7 @@ const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 }, section: { fontSize: 22, fontWeight: '600', color: colors.text },
   actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
   action: { width: '48%', minHeight:122, alignItems:'flex-start', gap:8, padding:14, borderRadius:18, backgroundColor:colors.white,borderColor:colors.line,borderWidth:1 }, pressed:{opacity:0.7}, circle: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { fontSize: 17, fontWeight: '600', color: colors.text }, actionArrow:{color:colors.primary,fontSize:22,position:'absolute',top:18,right:12},
+  actionLabel: { fontSize: 17, fontWeight: '600', color: colors.text }, actionArrow:{color:colors.accent,fontSize:22,position:'absolute',top:18,right:12},
   tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, padding: 8, gap: 4 }, tab: { flex: 1, minHeight: 60, justifyContent: 'center', alignItems: 'center', gap:4, borderRadius: 16 },
-  selected: { backgroundColor: colors.soft }, tabLabel: { fontSize: 15, color: colors.muted, textAlign: 'center' }, activeLabel: { color: colors.primary, fontWeight: '700' },
+  selected: { backgroundColor: colors.soft }, tabLabel: { fontSize: 15, color: colors.muted, textAlign: 'center' }, activeLabel: { color: colors.accent, fontWeight: '700' },
 });

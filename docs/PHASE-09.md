@@ -1,5 +1,8 @@
 # Fase 09 — Marca e instalação Android
 
+> Registro histórico: a identidade visual verde foi substituída pela oficial preta e laranja na [fase 11](PHASE-11.md). Os procedimentos de instalação e atualização continuam válidos; consulte DESIGN.md para a marca atual.
+
+
 **Atualização:** consulte a [fase 10](PHASE-10.md) antes do primeiro APK; agora a vinculação OTA é obrigatória.
 
 ## O que foi preparado

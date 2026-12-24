@@ -1,24 +1,39 @@
-# MinhaObra — direção visual
+# MinhaObra — identidade visual oficial
 
-Referência: clareza financeira e ações rápidas do Nubank, sem copiar marca ou identidade.
+A partir da fase 11, a marca oficial é a logo escolhida por Felipe: trabalhador da construção sobre um telhado, escada e sol laranja. A antiga casa com visto verde foi substituída. Preserve a arte aprovada em `assets/brand/official-source.png`; não redesenhe a logo ou sua tipografia sem aprovação.
 
-- Verde profundo #103C32, fundo branco, textos #171C19.
-- Texto principal 16 sp, títulos 22–28 sp, valores 36 sp.
-- Alvos de toque de pelo menos 48 dp; botões principais 56 dp.
-- Português brasileiro, estados vazios honestos e contraste alto.
-- Sem dependências adicionais nesta primeira revisão visual.
+## Paleta
 
-## Status
-Onboarding com perfil persistido em SQLite no Android; prévia web em memória. Navegação e valores financeiros ainda demonstrativos. Biometria, registros financeiros e backup pendentes. Não utilizar com dados reais. Persistência aguarda validação em dispositivo.
+| Token | Cor | Uso |
+|---|---|---|
+| primary / text | #272522 | Grafite: cabeçalhos, leitura e números |
+| orange | #F49A25 | Laranja da identidade, destaque decorativo |
+| accent | #A54C00 | Laranja escuro para botões e links legíveis |
+| soft | #FFF0DC | Fundo de ícones, abas ativas e avisos |
+| surface | #FAF7F2 | Fundo geral quente |
+| white | #FFFFFF | Cartões e formulários |
+| muted | #625A51 | Texto auxiliar |
+| line | #E5DED4 | Bordas e separadores |
 
-## Validação
-Executar npm ci, npx tsc --noEmit e npx expo start. Testar no Android, inclusive fontes ampliadas e teclado aberto. Lint depende da configuração local do Expo. A revisão não foi executada em dispositivo ou compilada pelo autor do commit.
+O laranja vivo não é usado em textos pequenos sobre branco. O laranja escuro com branco tem contraste superior a 4,5:1. As cores oficiais estão em `src/theme/minha-obra.ts`.
 
-## Revisão da fase 08
-A tela inicial separa os dois totais, usa ações em cartões grandes e dá acesso direto ao acerto da obra. Os formulários frequentes abrem sem uma tela intermediária. A identidade verde e os rótulos em português são próprios do MinhaObra; os dados operacionais e backup já existem, com validação física pendente.
+## Aplicação
 
-## Identidade da fase 09
-Marca própria: casa branca com visto verde-claro (#A9E5C7) sobre fundo verde profundo (#103C32), sem texto dentro do ícone. O arquivo adaptativo mantém o símbolo no centro seguro de recorte e a variante monocromática atende aos ícones temáticos do Android. A tela de abertura e desbloqueio usa o mesmo símbolo. Os arquivos PNG são reproduzíveis com scripts/generate-brand.py (Pillow opcional).
+- Abertura e desbloqueio: logo empilhada, preto e laranja, em fundo claro.
+- Cabeçalho: versão horizontal, símbolo em base clara e nome branco no grafite.
+- Ícone do aplicativo: símbolo sem letras e centralizado no recorte seguro.
+- Documentos: cabeçalho grafite, faixa laranja e total em fundo suave.
+- Fonte nativa para controles e texto (respeitar ampliação); preservar as letras originais da logo.
+- Texto principal 16 sp, títulos 22–28 sp, valores em destaque; alvos de toque de pelo menos 48 dp; botões principais 56 dp.
+- Ícones acompanhados de rótulos em português; não depender somente de cor para indicar estado.
+- Não aumentar a complexidade dos fluxos. Priorizar anotar compra, diária, orçamento e acertar contas.
 
-## Sistema visual fase 10
-Logo horizontal em fundos claros/escuros e wordmarks em assets/brand. Verde profundo #103C32, verde ação #238568 e menta #A9E5C7; fundo #F4F7F4. Manrope Bold para a marca e fonte nativa para leitura acessível. Os atalhos e abas usam ícones de plataforma com texto, não símbolos improvisados. Consulte docs/PHASE-10.md.
+## Arquivos e reprodução
+
+- `assets/brand/official-source.png`: PNG aprovado, transparente, preservado integralmente.
+- `logo-stacked.png`, `logo-light.png`, `logo-dark.png` e `wordmark-*.png`: versões derivadas da arte.
+- `assets/brand/brand-sheet.png`: prancha de identidade para portfólio.
+- `assets/images/minhaobra-*.png`: ícone, favicon, splash, adaptativo e monocromático.
+- `bash scripts/generate-brand.sh`: regenera derivados com ImageMagick 7; opcionalmente informe fontes Manrope locais pelas variáveis MINHAOBRA_SHEET_FONT e MINHAOBRA_SHEET_REGULAR (apenas para a prancha).
+
+Consulte [fase 11](docs/PHASE-11.md) e [fase 10](docs/PHASE-10.md). Configuração de atualizações remotas permanece; não usar dados reais antes de validar o APK e recuperação de backup no aparelho.

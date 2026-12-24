@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#103C32",
+        "backgroundColor": "#FAF7F2",
         "foregroundImage": "./assets/images/minhaobra-adaptive.png",
         "monochromeImage": "./assets/images/minhaobra-monochrome.png"
       },
@@ -30,7 +30,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#103C32",
+          "backgroundColor": "#FAF7F2",
           "image": "./assets/images/minhaobra-mark.png",
           "imageWidth": 160,
           "resizeMode": "contain"
