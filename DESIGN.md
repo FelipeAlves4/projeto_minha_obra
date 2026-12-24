@@ -16,3 +16,6 @@ Executar npm ci, npx tsc --noEmit e npx expo start. Testar no Android, inclusive
 
 ## Revisão da fase 08
 A tela inicial separa os dois totais, usa ações em cartões grandes e dá acesso direto ao acerto da obra. Os formulários frequentes abrem sem uma tela intermediária. A identidade verde e os rótulos em português são próprios do MinhaObra; os dados operacionais e backup já existem, com validação física pendente.
+
+## Identidade da fase 09
+Marca própria: casa branca com visto verde-claro (#A9E5C7) sobre fundo verde profundo (#103C32), sem texto dentro do ícone. O arquivo adaptativo mantém o símbolo no centro seguro de recorte e a variante monocromática atende aos ícones temáticos do Android. A tela de abertura e desbloqueio usa o mesmo símbolo. Os arquivos PNG são reproduzíveis com scripts/generate-brand.py (Pillow opcional).

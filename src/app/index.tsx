@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadProfile, saveProfile, setProtection } from '@/database/profile';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -195,8 +197,9 @@ export default function HomeScreen() {
     </View>
   </SafeAreaView>;
   if (step === 0) return <SafeAreaView style={styles.welcome}>
+    <StatusBar style="light" />
     <View style={styles.hero}>
-      <View style={styles.brandMark}><Text style={styles.brandSymbol}>✓</Text></View>
+      <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
       <Text style={styles.brand}>MinhaObra</Text>
       <Text style={styles.tagline}>Seu trabalho, suas contas.</Text>
     </View>
@@ -215,8 +218,9 @@ export default function HomeScreen() {
     </ScrollView>
   </SafeAreaView>;
   if (locked) return <SafeAreaView style={styles.welcome}>
+    <StatusBar style="light" />
     <View style={styles.hero}>
-      <View style={styles.brandMark}><Text style={styles.brandSymbol}>✓</Text></View>
+      <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
       <Text style={styles.brand}>MinhaObra</Text>
       <Text style={styles.tagline}>Desbloqueie para acessar suas contas.</Text>
       {authMessage ? <Text accessibilityRole="alert" style={styles.tagline}>{authMessage}</Text> : null}
@@ -310,8 +314,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.white },
   welcome: { flex: 1, backgroundColor: colors.primary, padding: 24 },
   hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
-  brandMark: { width: 76, height: 76, borderRadius: 24, borderWidth: 2, borderColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  brandSymbol: { color: colors.white, fontSize: 44 }, brand: { color: colors.white, fontSize: 36, fontWeight: '700', letterSpacing: -1.5 },
+  brandMark: { width: 116, height: 116 },
+  brand: { color: colors.white, fontSize: 36, fontWeight: '700', letterSpacing: -1.5 },
   tagline: { color: '#D6E9E0', fontSize: 17, textAlign: 'center' },
   setup: { padding: 24, gap: 20 }, heading: { fontSize: 28, fontWeight: '700', color: colors.text },
   body: { fontSize: 16, lineHeight: 24, color: colors.muted }, label: { fontSize: 17, fontWeight: '600', color: colors.text },
