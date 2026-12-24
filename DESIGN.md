@@ -13,3 +13,6 @@ Onboarding com perfil persistido em SQLite no Android; prévia web em memória. 
 
 ## Validação
 Executar npm ci, npx tsc --noEmit e npx expo start. Testar no Android, inclusive fontes ampliadas e teclado aberto. Lint depende da configuração local do Expo. A revisão não foi executada em dispositivo ou compilada pelo autor do commit.
+
+## Revisão da fase 08
+A tela inicial separa os dois totais, usa ações em cartões grandes e dá acesso direto ao acerto da obra. Os formulários frequentes abrem sem uma tela intermediária. A identidade verde e os rótulos em português são próprios do MinhaObra; os dados operacionais e backup já existem, com validação física pendente.

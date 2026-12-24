@@ -29,14 +29,9 @@ const actions: { label: string; mark: string; page: Page }[] = [
   { label: 'Acertar contas', mark: 'R$', page: 'Contas' },
 ];
 const tabs: Page[] = ['Início', 'Obras', 'Equipe', 'Contas'];
-const descriptions: Partial<Record<Page, string>> = {
-  Obras: 'Suas obras e seus clientes ficarão aqui.',
-  Equipe: 'Cadastre seus trabalhadores e acompanhe as diárias.',
-  Contas: 'Acompanhe o que precisa receber e pagar.',
-  Compra: 'O registro de materiais será disponibilizado na próxima etapa operacional.',
-  Diária: 'O registro de presença e diárias ainda está em desenvolvimento.',
-  Orçamento: 'A criação de orçamentos ainda está em desenvolvimento.',
-  Configurações: 'A proteção do aplicativo e os backups serão adicionados antes do uso real.',
+type Entry = { page: Page; create?: boolean; workId?: number };
+const pageTitles: Partial<Record<Page, string>> = {
+  Compra: 'Compras', Diária: 'Diárias', Orçamento: 'Orçamentos', Configurações: 'Ajustes',
 };
 
 export default function HomeScreen() {
@@ -46,13 +41,15 @@ export default function HomeScreen() {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [name, setName] = useState('');
-  const [page, setPage] = useState<Page>('Início');
+  const [entry, setEntry] = useState<Entry>({ page: 'Início' });
+  const page = entry.page;
   const [visible, setVisible] = useState(true);
   const [works, setWorks] = useState<Work[]>([]);
   const [purchases,setPurchases]=useState<Purchase[]|null>(null);
   const [receivable,setReceivable]=useState<number|null>(null);
   const [teamDue,setTeamDue]=useState<number|null>(null);
   const [worksError, setWorksError] = useState(false);
+  const [teamError, setTeamError] = useState(false);
   const [worksRevision, setWorksRevision] = useState(0);
   const [protectedApp, setProtectedApp] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -92,15 +89,23 @@ export default function HomeScreen() {
       if (!active) return;
       setPurchases(null);
       setTeamDue(null);
+      setTeamError(false);
       setReceivable(null);
       setWorksError(false);
-      listTeam().then(d=>{if(active)setTeamDue(totalDue(d.workers,d.shifts,d.payments));}).catch(()=>{if(active)setTeamDue(null);});
+      listTeam().then(d=>{if(active)setTeamDue(totalDue(d.workers,d.shifts,d.payments));}).catch(()=>{if(active){setTeamDue(null);setTeamError(true);}});
       Promise.all([listWorks(),listPurchases(),listServiceEntries()]).then(([w,p,e])=>{
         if(active){setWorks(w);setPurchases(p);setReceivable(totalReceivable(w,p,e));}
       }).catch(()=>{if(active){setWorksError(true);setPurchases(null);setReceivable(null);}});
     });
     return () => { active = false; };
   }, [step, locked, page, worksRevision]);
+
+  function goTo(next: Page, options: Omit<Entry, 'page'> = {}) {
+    if (backupRef.current || (next === page && !options.create && options.workId === undefined)) return;
+    setPendingBackup(null);
+    setEntry({ page: next, ...options });
+  }
+  const activeWorks = works.filter(w => w.status === 'active');
 
   async function authenticate(mode: 'unlock' | 'enable' | 'disable') {
     if (authRef.current) return;
@@ -219,32 +224,60 @@ export default function HomeScreen() {
     <PrimaryButton title={authBusy ? 'Aguardando...' : 'Desbloquear'} light disabled={authBusy} onPress={() => { void authenticate('unlock'); }} />
   </SafeAreaView>;
   return <SafeAreaView style={styles.safe}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-      <View style={styles.header}>
+    <ScrollView key={page + ':' + (entry.workId ?? '') + ':' + (entry.create ? 'new' : '')} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+      <View style={[styles.header, page !== 'Início' && styles.compactHeader]}>
         <View style={styles.headerRow}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase()}</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ocultar valores' : 'Mostrar valores'} onPress={() => setVisible(v => !v)} style={styles.touch}><Text style={styles.headerAction}>{visible ? 'Ocultar' : 'Mostrar'}</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={backupBusy} onPress={() => setPage('Configurações')} style={styles.touch}><Text style={styles.headerAction}>Ajustes</Text></Pressable>
+          {page === 'Início'
+            ? <View style={styles.brandRow}><View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase()}</Text></View><Text style={styles.brandName}>MinhaObra</Text></View>
+            : <Pressable accessibilityRole="button" accessibilityLabel="Voltar ao início" disabled={backupBusy} onPress={() => goTo('Início')} style={styles.headerBack}><Text style={styles.headerAction}>‹ Início</Text></Pressable>}
+          <View style={styles.headerTools}>
+            <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ocultar valores' : 'Mostrar valores'} onPress={() => setVisible(v => !v)} style={styles.headerControl}><Text style={styles.headerAction}>{visible ? 'Ocultar' : 'Mostrar'}</Text></Pressable>
+            {page !== 'Configurações' ? <Pressable accessibilityRole="button" disabled={backupBusy} onPress={() => goTo('Configurações')} style={styles.headerControl}><Text style={styles.headerAction}>Ajustes</Text></Pressable> : null}
+          </View>
         </View>
-        <Text style={styles.greeting}>{page === 'Início' ? 'Olá, ' + name.trim() + '!' : page}</Text>
+        <Text style={styles.greeting}>{page === 'Início' ? 'Olá, ' + name.trim() + '!' : pageTitles[page] ?? page}</Text>
       </View>
-      {page === 'Início' ? <View style={styles.content}>
-        <Text style={styles.label}>Total a receber dos clientes</Text>
-        <Text style={styles.money}>{visible ? (receivable===null?'—':money(receivable)) : '••••••'}</Text>
-        <Pressable accessibilityRole="button" onPress={()=>setPage('Equipe')} style={styles.touch}><Text style={styles.body}>A pagar à equipe: {visible?(teamDue===null?'—':money(teamDue)):'••••'}</Text></Pressable>
-        <View style={styles.rule} />
-        <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" onPress={() => setPage(a.page)} style={styles.action}>
+      {page === 'Início' ? <View style={styles.home}>
+        <View style={styles.balanceCard}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Ver contas a receber dos clientes" onPress={() => goTo('Contas')} style={styles.balanceRow}>
+            <View style={styles.balanceText}>
+              <Text style={styles.label}>A receber dos clientes</Text>
+              <Text style={styles.money}>{!visible ? '••••••' : receivable === null ? '—' : money(receivable)}</Text>
+              <Text style={styles.note}>{worksError ? 'Não foi possível carregar' : receivable === null ? 'Carregando...' : 'Materiais e serviços pendentes'}</Text>
+            </View>
+            <Text accessible={false} style={styles.chevron}>›</Text>
+          </Pressable>
+          <View style={styles.cardRule} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Ver pagamentos pendentes da equipe" onPress={() => goTo('Equipe')} style={styles.balanceRow}>
+            <View style={styles.balanceText}>
+              <Text style={styles.label}>A pagar à equipe</Text>
+              <Text style={styles.secondaryMoney}>{!visible ? '••••••' : teamDue === null ? '—' : money(teamDue)}</Text>
+              {teamDue === null ? <Text style={styles.note}>{teamError ? 'Não foi possível carregar' : 'Carregando...'}</Text> : null}
+            </View>
+            <Text accessible={false} style={styles.chevron}>›</Text>
+          </Pressable>
+          {worksError || teamError ? <Pressable accessibilityRole="button" style={styles.touch} onPress={() => setWorksRevision(v => v + 1)}><Text style={styles.link}>Atualizar valores</Text></Pressable> : null}
+        </View>
+        <Text style={styles.section}>O que vamos fazer hoje?</Text>
+        <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" accessibilityLabel={a.page === 'Orçamento' ? 'Novo orçamento' : a.label} onPress={() => goTo(a.page, { create: a.page !== 'Contas' })} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <View style={styles.circle}><Text style={styles.actionMark}>{a.mark}</Text></View>
-          <Text style={styles.actionLabel}>{a.label}</Text>
+          <Text style={styles.actionLabel}>{a.page === 'Orçamento' ? 'Novo orçamento' : a.label}</Text>
+          <Text accessible={false} style={styles.actionArrow}>›</Text>
         </Pressable>)}</View>
-        <View style={styles.rule} />
-        <Text style={styles.section}>Minhas obras</Text>
-        {worksError ? <Text style={styles.body}>Não foi possível carregar as obras.</Text> : works.filter(w=>w.status==='active').length===0 ? <Text style={styles.body}>Nenhuma obra em andamento.</Text> : works.filter(w=>w.status==='active').slice(0,3).map(w=><Pressable key={w.id} accessibilityRole="button" onPress={()=>setPage('Obras')} style={styles.touch}><Text style={styles.label}>{w.title}</Text><Text style={styles.body}>{w.client_name}</Text></Pressable>)}
-        <PrimaryButton title="Ver minhas obras" onPress={()=>setPage('Obras')} />
-        <View style={styles.rule} />
-        <Text style={styles.section}>Últimas movimentações</Text>
-        {purchases===null?<Text style={styles.body}>Saldo de compras indisponível ou carregando.</Text>:purchases.length===0?<Text style={styles.body}>Nenhuma movimentação registrada.</Text>:purchases.slice(0,3).map(p=><Pressable key={p.id} accessibilityRole="button" onPress={()=>setPage('Compra')} style={styles.touch}><Text style={styles.label}>{p.description} · {visible?money(p.cents):'••••'}</Text><Text style={styles.body}>{p.work_title}</Text></Pressable>)}
-      </View> : page === 'Orçamento' ? <QuotesPanel author={name.trim()} visible={visible} /> : page === 'Contas' ? <FinancePanel visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={()=>setPage('Compra')} onWorks={()=>setPage('Obras')} onTeam={()=>setPage('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} onWorks={()=>setPage('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>setPage('Obras')} /> : page === 'Obras' ? <WorksPanel onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Ver meus orçamentos" onPress={() => goTo('Orçamento')} style={styles.historyLink}><Text style={styles.link}>Ver meus orçamentos</Text><Text accessible={false} style={styles.chevron}>›</Text></Pressable>
+        <View style={styles.listCard}>
+          <View style={styles.sectionRow}><Text style={[styles.section, styles.flex]}>Minhas obras</Text><Pressable accessibilityRole="button" onPress={() => goTo('Obras')} style={styles.touch}><Text style={styles.link}>Ver todas</Text></Pressable></View>
+          {worksError ? <Text style={styles.body}>Não foi possível carregar as obras.</Text> : purchases === null ? <ActivityIndicator color={colors.primary} /> : activeWorks.length === 0 ? <><Text style={styles.body}>Nenhuma obra em andamento.</Text><PrimaryButton title="Cadastrar obra" onPress={() => goTo('Obras', {create:true})} /></> : activeWorks.slice(0,3).map(w => <Pressable key={w.id} accessibilityRole="button" accessibilityLabel={'Ver contas da obra ' + w.title} onPress={() => goTo('Contas', {workId:w.id})} style={styles.listRow}>
+            <View style={styles.flex}><Text style={styles.label}>{w.title}</Text><Text style={styles.body}>{w.client_name}</Text></View><Text accessible={false} style={styles.chevron}>›</Text>
+          </Pressable>)}
+        </View>
+        <View style={styles.listCard}>
+          <View style={styles.sectionRow}><Text style={[styles.section,styles.flex]}>Últimas compras</Text><Pressable accessibilityRole="button" onPress={() => goTo('Compra')} style={styles.touch}><Text style={styles.link}>Ver todas</Text></Pressable></View>
+          {purchases === null ? <Text style={styles.body}>{worksError?'Compras indisponíveis.':'Carregando compras...'}</Text> : purchases.length === 0 ? <Text style={styles.body}>Nenhuma compra registrada.</Text> : purchases.slice(0,3).map(p => <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={'Ver compras da obra ' + p.work_title} onPress={() => goTo('Compra',{workId:p.work_id})} style={styles.listRow}>
+            <View style={styles.flex}><Text style={styles.label}>{p.description}</Text><Text style={styles.body}>{p.work_title}</Text><Text style={styles.note}>{visible ? money(p.cents) : '••••'} · {p.payer==='client'?'Pago pelo cliente':p.reimbursed?'Reembolsado':'A receber'}</Text></View><Text accessible={false} style={styles.chevron}>›</Text>
+          </Pressable>)}
+        </View>
+      </View> : page === 'Orçamento' ? <QuotesPanel author={name.trim()} visible={visible} initialNew={entry.create} /> : page === 'Contas' ? <FinancePanel visible={visible} initialWorkId={entry.workId} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={(workId)=>goTo('Compra',{workId})} onWorks={()=>goTo('Obras')} onTeam={()=>goTo('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} initialNew={entry.create} initialWorkId={entry.workId} onWorks={()=>goTo('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} initialNew={entry.create} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>goTo('Obras')} /> : page === 'Obras' ? <WorksPanel initialNew={entry.create} onAccounts={(workId)=>goTo('Contas',{workId})} onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
         <Text style={styles.section}>Proteção do aplicativo</Text>
         <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
         <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || backupBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
@@ -266,14 +299,9 @@ export default function HomeScreen() {
         </View>}
         {backupMessage ? <Text accessibilityRole="alert" style={styles.body}>{backupMessage}</Text> : null}
         {Platform.OS === 'web' ? <Text style={styles.note}>Disponível no aplicativo do celular.</Text> : null}
-      </View> : <View style={styles.content}>
-        <Text style={styles.heading}>{page}</Text>
-        <Text style={styles.body}>{descriptions[page]}</Text>
-        <Text style={styles.note}>Disponível em uma fase futura. Nenhum registro será criado nesta versão.</Text>
-        <PrimaryButton title="Voltar ao início" onPress={() => setPage('Início')} />
-      </View>}
+      </View> : null}
     </ScrollView>
-    <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: page === t }} disabled={backupBusy} onPress={() => { setPendingBackup(null); setPage(t); }} style={[styles.tab, page === t && styles.selected]}>
+    <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: page === t }} disabled={backupBusy} onPress={() => goTo(t)} style={[styles.tab, page === t && styles.selected]}>
       <Text style={[styles.tabLabel, page === t && styles.activeLabel]}>{t}</Text>
     </Pressable>)}</View>
   </SafeAreaView>;
@@ -289,16 +317,28 @@ const styles = StyleSheet.create({
   body: { fontSize: 16, lineHeight: 24, color: colors.muted }, label: { fontSize: 17, fontWeight: '600', color: colors.text },
   input: { borderBottomWidth: 1, borderColor: colors.muted, minHeight: 56, fontSize: 20, color: colors.text, paddingVertical: 12 },
   note: { fontSize: 14, lineHeight: 21, color: colors.muted }, link: { color: colors.primary, fontSize: 17, fontWeight: '600' },
-  scroll: { flexGrow: 1 }, header: { backgroundColor: colors.primary, padding: 24, gap: 20 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#326052', alignItems: 'center', justifyContent: 'center', marginRight: 'auto' },
+  scroll: { flexGrow: 1, backgroundColor: colors.surface }, header: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 18 },
+  compactHeader: { paddingBottom: 16, gap: 8 },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent:'space-between', alignItems: 'center', gap: 8 },
+  brandRow: { flexDirection:'row', alignItems:'center', gap:8 }, brandName: {color:colors.white,fontSize:16,fontWeight:'700'}, headerTools:{flexDirection:'row',flexWrap:'wrap',gap:4},
+  headerBack:{minHeight:48,justifyContent:'center',paddingHorizontal:4}, headerControl:{minHeight:48,justifyContent:'center',paddingHorizontal:8},
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#326052', alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontSize: 22, color: colors.white, fontWeight: '600' }, touch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
   headerAction: { color: colors.white, fontSize: 16 }, greeting: { color: colors.white, fontSize: 26, fontWeight: '600' },
-  content: { padding: 24, gap: 16 }, money: { fontSize: 36, fontWeight: '700', color: colors.text, letterSpacing: -1 },
+  content: { padding: 24, gap: 16, backgroundColor:colors.white, flexGrow:1 },
+  home: { padding: 16, gap: 16, flexGrow:1 },
+  balanceCard:{ backgroundColor:colors.white,borderRadius:20,padding:18,borderWidth:1,borderColor:colors.line,gap:14 },
+  balanceRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:60}, balanceText:{flex:1,gap:4}, cardRule:{height:1,backgroundColor:colors.line},
+  money: { fontSize: 34, fontWeight: '700', color: colors.primary, letterSpacing: -0.8 }, secondaryMoney:{fontSize:26,fontWeight:'700',color:colors.text},
+  chevron:{fontSize:30,color:colors.primary,fontWeight:'500'}, flex:{flex:1},
+  listCard:{backgroundColor:colors.white,borderRadius:20,padding:16,borderWidth:1,borderColor:colors.line,gap:8},
+  historyLink:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:4},
+  sectionRow:{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}, listRow:{minHeight:64,paddingVertical:12,borderTopWidth:1,borderColor:colors.line,flexDirection:'row',alignItems:'center',gap:12},
   backupPreview: { backgroundColor: colors.soft, padding: 16, borderRadius: 16, gap: 12 },
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 }, section: { fontSize: 22, fontWeight: '600', color: colors.text },
-  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  action: { width: '46%', alignItems: 'center', gap: 8, paddingVertical: 8 }, circle: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
-  actionMark: { color: colors.primary, fontSize: 27, fontWeight: '600' }, actionLabel: { fontSize: 16, fontWeight: '500', color: colors.text, textAlign: 'center' },
+  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
+  action: { width: '48%', minHeight:122, alignItems:'flex-start', gap:8, padding:14, borderRadius:18, backgroundColor:colors.white,borderColor:colors.line,borderWidth:1 }, pressed:{opacity:0.7}, circle: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
+  actionMark: { color: colors.primary, fontSize: 23, fontWeight: '700' }, actionLabel: { fontSize: 17, fontWeight: '600', color: colors.text }, actionArrow:{color:colors.primary,fontSize:22,position:'absolute',top:18,right:12},
   tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, padding: 8, gap: 4 }, tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
   selected: { backgroundColor: colors.soft }, tabLabel: { fontSize: 15, color: colors.muted, textAlign: 'center' }, activeLabel: { color: colors.primary, fontWeight: '700' },
 });

@@ -9,15 +9,20 @@ import {balance,totalDue,shiftValue,weekStart,type Worker,type Shift,type Paymen
 import {money,parseMoney,parseDate,displayDate,today} from '@/database/purchase-types';
 type Form={kind:'worker'|'shift'|'payment';id:number|null;worker:number|null;work:number|null;name:string;amount:string;date:string;units:1|2;paymentKind:Payment['kind']};
 const empty=(kind:Form['kind'],worker:number|null=null):Form=>({kind,id:null,worker,work:null,name:'',amount:'',date:displayDate(today()),units:2,paymentKind:'payment'});
-export function TeamPanel({daily,visible,onChanged,onWorks}:{daily:boolean;visible:boolean;onChanged:()=>void;onWorks:()=>void}){
+function newShift(workers:Worker[],works:Work[]):Form {
+ const active=workers.filter(w=>w.active), available=works.filter(w=>w.status==='active');
+ return {...empty('shift',active.length===1?active[0].id:null),work:available.length===1?available[0].id:null};
+}
+export function TeamPanel({daily,visible,onChanged,onWorks,initialNew=false}:{daily:boolean;visible:boolean;onChanged:()=>void;onWorks:()=>void;initialNew?:boolean}){
  const [data,D]=useState<{workers:Worker[];shifts:Shift[];payments:Payment[]}>({workers:[],shifts:[],payments:[]});
  const [works,W]=useState<Work[]>([]),[form,F]=useState<Form|null>(null),[selected,S]=useState<number|null>(null);
  const [loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
  const [confirm,C]=useState<{label:string;action:()=>Promise<void>}|null>(null);
  const guard=useRef(false);
+ const [loadFailed,setLoadFailed]=useState(false),[retry,setRetry]=useState(0);
  const show=(n:number)=>visible?money(n):'••••';
  async function refresh(){const [d,w]=await Promise.all([listTeam(),listWorks()]);D(d);W(w);}
- useEffect(()=>{let active=true;Promise.all([listTeam(),listWorks()]).then(([d,w])=>{if(active){D(d);W(w);}}).catch(()=>{if(active)E('Não foi possível carregar a equipe.');}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;Promise.all([listTeam(),listWorks()]).then(([d,w])=>{if(active){D(d);W(w);if(initialNew&&daily&&d.workers.some(x=>x.active)&&w.some(x=>x.status==='active'))F(newShift(d.workers,w));}}).catch(()=>{if(active){setLoadFailed(true);E('Não foi possível carregar a equipe.');}}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[daily,initialNew,retry]);
  function open(f:Form){E('');N('');C(null);F(f);}
  async function mutate(action:()=>Promise<void>,message='Registro salvo.'){
  if(guard.current)return;guard.current=true;B(true);E('');N('');
@@ -35,6 +40,7 @@ export function TeamPanel({daily,visible,onChanged,onWorks}:{daily:boolean;visib
  const link=(label:string,action:()=>void)=><Pressable accessibilityRole="button" disabled={busy} onPress={action} style={s.choice}><Text style={s.label}>{label}</Text></Pressable>;
  const start=weekStart(today()),worker= data.workers.find(w=>w.id===selected);
  if(loading)return <ActivityIndicator color={colors.primary}/>;
+ if(loadFailed)return <View style={s.panel}><Text accessibilityRole="alert" style={s.error}>{error}</Text><PrimaryButton title="Tentar novamente" onPress={()=>{L(true);setLoadFailed(false);E('');setRetry(v=>v+1);}}/></View>;
  return <View style={s.panel}>
  {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
  {error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}
@@ -60,12 +66,12 @@ export function TeamPanel({daily,visible,onChanged,onWorks}:{daily:boolean;visib
  {link('Voltar à equipe',()=>S(null))}
  </>:<>
  <Text style={s.label}>Total a pagar à equipe</Text><Text style={s.amount}>{show(totalDue(data.workers,data.shifts,data.payments))}</Text>
- <PrimaryButton title={daily?'Anotar diária':'Cadastrar trabalhador'} disabled={busy||(daily&&(!active.length||!activeWorks.length))} onPress={()=>open(daily?{...empty('shift',active.length===1?active[0].id:null),work:activeWorks.length===1?activeWorks[0].id:null}:empty('worker'))}/>
- {daily?link('Cadastrar trabalhador',()=>open(empty('worker'))):link('Anotar diária',()=>{if(!active.length||!activeWorks.length){E('Cadastre um trabalhador e uma obra ativa primeiro.');return;}open({...empty('shift',active.length===1?active[0].id:null),work:activeWorks.length===1?activeWorks[0].id:null});})}
+ <PrimaryButton title={daily&&active.length?'Anotar diária':'Cadastrar trabalhador'} disabled={busy||(daily&&active.length>0&&!activeWorks.length)} onPress={()=>open(daily&&active.length?newShift(data.workers,works):empty('worker'))}/>
+ {daily?(active.length?link('Cadastrar trabalhador',()=>open(empty('worker'))):<Text style={s.hint}>Cadastre um trabalhador para começar a anotar diárias.</Text>):link('Anotar diária',()=>{if(!active.length||!activeWorks.length){E('Cadastre um trabalhador e uma obra ativa primeiro.');return;}open(newShift(data.workers,works));})}
  {!activeWorks.length?<>{link('Ver obras',onWorks)}<Text style={s.hint}>É necessário ter uma obra em andamento para registrar diárias.</Text></>:null}
  <Text style={s.title}>Minha equipe</Text>{data.workers.length===0?<Text style={s.hint}>Nenhum trabalhador cadastrado.</Text>:null}
  {data.workers.map(w=><Pressable key={w.id} accessibilityRole="button" style={s.item} onPress={()=>{S(w.id);E('');N('');}}><Text style={s.label}>{w.name}{w.active?'':' · Arquivado'}</Text><Text style={s.hint}>Diária: {show(w.rate_cents)}</Text><Text style={s.label}>{balance(w.id,data.shifts,data.payments)<0?'Adiantado: ':'A pagar: '}{show(Math.abs(balance(w.id,data.shifts,data.payments)))}</Text><Text style={s.hint}>Ver histórico e pagamentos ›</Text></Pressable>)}
  </>}
  </View>;
 }
-const s=StyleSheet.create({panel:{padding:24,gap:16},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:23,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text},input:{minHeight:56,fontSize:18,color:colors.text,borderBottomWidth:1,borderColor:colors.muted,padding:10},choice:{minHeight:48,padding:12,borderRadius:12,backgroundColor:colors.surface,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}});
+const s=StyleSheet.create({panel:{padding:20,gap:16,backgroundColor:colors.white,flexGrow:1},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:23,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text},input:{minHeight:56,fontSize:18,color:colors.text,borderBottomWidth:1,borderColor:colors.muted,padding:10},choice:{minHeight:48,padding:12,borderRadius:12,backgroundColor:colors.surface,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}});

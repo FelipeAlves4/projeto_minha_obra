@@ -7,16 +7,21 @@ import type {Work} from '@/database/work-types';
 import {listPurchases,savePurchase,markReimbursed} from '@/database/purchases';
 import {money,parseMoney,parseDate,displayDate,today,pending,type Purchase,type Payer} from '@/database/purchase-types';
 type Form={id:number|null;workId:number|null;description:string;amount:string;date:string;payer:Payer};
-export function PurchasesPanel({accounts,onWorks,onChanged,visible}:{accounts:boolean;onWorks:()=>void;onChanged:()=>void;visible:boolean}) {
+function newPurchase(works:Work[], preferred?:number|null):Form {
+ const active=works.filter(w=>w.status==='active');
+ return {id:null,workId:preferred!=null&&active.some(w=>w.id===preferred)?preferred:active.length===1?active[0].id:null,description:'',amount:'',date:displayDate(today()),payer:'self'};
+}
+export function PurchasesPanel({accounts,onWorks,onChanged,visible,initialNew=false,initialWorkId}:{accounts:boolean;onWorks:()=>void;onChanged:()=>void;visible:boolean;initialNew?:boolean;initialWorkId?:number}) {
  const [works,W]=useState<Work[]>([]),[rows,R]=useState<Purchase[]>([]),[form,F]=useState<Form|null>(null);
- const [filter,S]=useState<number|null>(null),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+ const [filter,S]=useState<number|null>(initialWorkId??null),[loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
  const [confirm,C]=useState<Purchase|null>(null);
+ const [showFilters,setShowFilters]=useState(false),[loadFailed,setLoadFailed]=useState(false),[retry,setRetry]=useState(0);
  const guard=useRef(false);
  const show=(n:number)=>visible?money(n):'••••';
  async function refresh(){const [w,r]=await Promise.all([listWorks(),listPurchases()]);W(w);R(r);}
- useEffect(()=>{let active=true;Promise.all([listWorks(),listPurchases()]).then(([w,r])=>{if(active){W(w);R(r);}}).catch(()=>{if(active)E('Não foi possível carregar as compras.');}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[]);
+ useEffect(()=>{let active=true;Promise.all([listWorks(),listPurchases()]).then(([w,r])=>{if(active){W(w);R(r);if(initialNew&&w.some(x=>x.status==='active'))F(newPurchase(w,initialWorkId));}}).catch(()=>{if(active){setLoadFailed(true);E('Não foi possível carregar as compras.');}}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[initialNew,initialWorkId,retry]);
  const activeWorks=works.filter(w=>w.status==='active');
- function open(p?:Purchase){E('');N('');C(null);F(p?{id:p.id,workId:p.work_id,description:p.description,amount:(p.cents/100).toFixed(2).replace('.',','),date:displayDate(p.purchased_on),payer:p.payer}:{id:null,workId:activeWorks.length===1?activeWorks[0].id:filter!==null&&activeWorks.some(w=>w.id===filter)?filter:null,description:'',amount:'',date:displayDate(today()),payer:'self'});}
+ function open(p?:Purchase){E('');N('');C(null);F(p?{id:p.id,workId:p.work_id,description:p.description,amount:(p.cents/100).toFixed(2).replace('.',','),date:displayDate(p.purchased_on),payer:p.payer}:newPurchase(works,filter));}
  async function mutate(action:()=>Promise<void>,message:string){
  if(guard.current)return;guard.current=true;B(true);E('');N('');
  try{await action();F(null);C(null);N(message);onChanged();try{await refresh();}catch{E('Alteração salva. Reabra esta tela para atualizar a lista.');}}
@@ -29,6 +34,7 @@ export function PurchasesPanel({accounts,onWorks,onChanged,visible}:{accounts:bo
  void mutate(()=>savePurchase(form.id,p),'Compra salva.');
  }
  if(loading)return <ActivityIndicator color={colors.primary}/>;
+ if(loadFailed)return <View style={s.panel}><Text accessibilityRole="alert" style={s.error}>{error}</Text><PrimaryButton title="Tentar novamente" onPress={()=>{L(true);setLoadFailed(false);E('');setRetry(v=>v+1);}}/></View>;
  const selected=rows.filter(p=>filter===null||p.work_id===filter);
  return <View style={s.panel}>
  {Platform.OS==='web'?<Text style={s.hint}>Prévia web: dados temporários.</Text>:null}
@@ -47,8 +53,9 @@ export function PurchasesPanel({accounts,onWorks,onChanged,visible}:{accounts:bo
  <Text style={s.hint}>Total de materiais: {show(selected.reduce((a,p)=>a+p.cents,0))}</Text>
  <PrimaryButton title="Anotar compra" disabled={busy||activeWorks.length===0} onPress={()=>open()}/>
  {activeWorks.length===0?<><Text style={s.hint}>Cadastre ou reabra uma obra para registrar compras.</Text><PrimaryButton title="Ver obras" onPress={onWorks}/></>:null}
- <Text style={s.label}>Filtrar por obra</Text><Pressable accessibilityRole="radio" accessibilityState={{checked:filter===null}} style={[s.choice,filter===null&&s.selected]} onPress={()=>S(null)}><Text style={s.label}>Todas as obras</Text></Pressable>
- {works.map(w=><Pressable key={w.id} accessibilityRole="radio" accessibilityState={{checked:filter===w.id}} style={[s.choice,filter===w.id&&s.selected]} onPress={()=>S(w.id)}><Text style={s.label}>{w.title}</Text></Pressable>)}
+ <Pressable accessibilityRole="button" accessibilityState={{expanded:showFilters}} style={s.choice} onPress={()=>setShowFilters(v=>!v)}><Text style={s.label}>{filter===null?'Todas as obras':works.find(w=>w.id===filter)?.title??'Obra selecionada'} · {showFilters?'Fechar filtro':'Filtrar por obra'}</Text></Pressable>
+ {showFilters?<><Pressable accessibilityRole="radio" accessibilityState={{checked:filter===null}} style={[s.choice,filter===null&&s.selected]} onPress={()=>{S(null);setShowFilters(false);}}><Text style={s.label}>Todas as obras</Text></Pressable>
+ {works.map(w=><Pressable key={w.id} accessibilityRole="radio" accessibilityState={{checked:filter===w.id}} style={[s.choice,filter===w.id&&s.selected]} onPress={()=>{S(w.id);setShowFilters(false);}}><Text style={s.label}>{w.title}</Text></Pressable>)}</>:null}
  <Text style={s.title}>{accounts?'Histórico de reembolsos e compras':'Compras registradas'}</Text>
  {selected.length===0?<Text style={s.hint}>Nenhuma compra registrada.</Text>:null}
  {selected.map(p=><View key={p.id} style={s.item}><Text style={s.label}>{p.description}</Text><Text style={s.hint}>{p.work_title} · {p.client_name} · {displayDate(p.purchased_on)}</Text><Text style={s.value}>{show(p.cents)}</Text><Text style={s.hint}>{p.payer==='client'?'Pago pelo cliente':p.reimbursed?'Reembolso recebido':'Aguardando reembolso'}</Text>
@@ -58,4 +65,4 @@ export function PurchasesPanel({accounts,onWorks,onChanged,visible}:{accounts:bo
  </>}
  </View>;
 }
-const s=StyleSheet.create({panel:{padding:24,gap:16},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:23,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text,minHeight:48},value:{fontSize:23,fontWeight:'700',color:colors.primary},input:{fontSize:18,minHeight:56,borderBottomWidth:1,borderColor:colors.muted,color:colors.text,padding:10},choice:{minHeight:48,borderRadius:12,padding:12,backgroundColor:colors.surface,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}});
+const s=StyleSheet.create({panel:{padding:20,gap:16,backgroundColor:colors.white,flexGrow:1},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:23,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text,minHeight:48},value:{fontSize:23,fontWeight:'700',color:colors.primary},input:{fontSize:18,minHeight:56,borderBottomWidth:1,borderColor:colors.muted,color:colors.text,padding:10},choice:{minHeight:48,borderRadius:12,padding:12,backgroundColor:colors.surface,justifyContent:'center'},selected:{backgroundColor:colors.soft,borderWidth:1,borderColor:colors.primary},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}});

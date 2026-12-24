@@ -16,9 +16,10 @@ async function load():Promise<Data>{
  const [works,purchases,team,entries]=await Promise.all([listWorks(),listPurchases(),listTeam(),listServiceEntries()]);
  return {works,purchases,shifts:team.shifts,entries};
 }
-export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam}:{visible:boolean;onChanged:()=>void;onPurchases:()=>void;onWorks:()=>void;onTeam:()=>void}){
- const [data,D]=useState<Data|null>(null),[selected,S]=useState<number|null>(null),[form,F]=useState<Form|null>(null);
+export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam,initialWorkId}:{visible:boolean;onChanged:()=>void;onPurchases:(workId?:number)=>void;onWorks:()=>void;onTeam:()=>void;initialWorkId?:number}){
+ const [data,D]=useState<Data|null>(null),[selected,S]=useState<number|null>(initialWorkId??null),[form,F]=useState<Form|null>(null);
  const [error,E]=useState(''),[notice,N]=useState(''),[busy,B]=useState(false),[loading,L]=useState(true),[retry,T]=useState(0);
+ const [search,setSearch]=useState('');
  const [confirm,C]=useState<number|null>(null),[preview,P]=useState(false);
  const guard=useRef(false);
  useEffect(()=>{let active=true;load().then(d=>{if(active)D(d);}).catch(()=>{if(active)E('Não foi possível carregar as contas.');}).finally(()=>{if(active)L(false);});return()=>{active=false;};},[retry]);
@@ -52,7 +53,7 @@ export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam}:{vis
  {link('‹ Todas as obras',()=>{S(null);P(false);C(null);N('');E('');})}
  <Text style={s.title}>{work.title}</Text><Text style={s.hint}>{work.client_name} · Acerto acumulado</Text>
  <Text style={s.label}>Total a receber</Text><Text style={s.amount}>{show(summary.due)}</Text>
- <View style={s.item}><Text style={s.label}>Materiais a reembolsar: {show(summary.reimbursements)}</Text><Text style={s.hint}>Total de materiais: {show(summary.materials)}</Text><Text style={s.hint}>Reembolsos recebidos: {show(summary.reimbursed)}</Text>{link('Ver compras e reembolsos',onPurchases)}</View>
+ <View style={s.item}><Text style={s.label}>Materiais a reembolsar: {show(summary.reimbursements)}</Text><Text style={s.hint}>Total de materiais: {show(summary.materials)}</Text><Text style={s.hint}>Reembolsos recebidos: {show(summary.reimbursed)}</Text>{link('Ver compras e reembolsos',()=>onPurchases(work.id))}</View>
  <View style={s.item}><Text style={s.label}>Serviços lançados: {show(summary.charges)}</Text><Text style={s.hint}>Recebido: {show(summary.receipts)}</Text><Text style={s.label}>Saldo de serviços: {show(Math.max(0,summary.serviceBalance))}</Text>
  {summary.credit>0?<Text style={s.hint}>Crédito de serviços: {show(summary.credit)} (não abatido dos materiais).</Text>:null}
  <PrimaryButton title="Lançar serviço" disabled={busy} onPress={()=>open('charge')}/><PrimaryButton title="Registrar recebimento" disabled={busy} onPress={()=>open('receipt')}/></View>
@@ -68,11 +69,13 @@ export function FinancePanel({visible,onChanged,onPurchases,onWorks,onTeam}:{vis
  </>:<>
  <Text style={s.label}>Total a receber dos clientes</Text><Text style={s.amount}>{show(totalReceivable(data.works,data.purchases,data.entries))}</Text>
  <Text style={s.hint}>Materiais pendentes + saldo positivo de serviços por obra. Créditos não compensam outras obras.</Text>
- {link('Compras e reembolsos',onPurchases)}{link('Pagamentos da equipe',onTeam)}
+ {link('Compras e reembolsos',()=>onPurchases())}{link('Pagamentos da equipe',onTeam)}
  <Text style={s.title}>Acertar por obra</Text>
  {data.works.length===0?<><Text style={s.hint}>Cadastre uma obra primeiro.</Text><PrimaryButton title="Ver obras" onPress={onWorks}/></>:null}
- {data.works.map(w=><Pressable key={w.id} accessibilityRole="button" style={s.item} onPress={()=>{S(w.id);E('');N('');P(false);}}><Text style={s.label}>{w.title}</Text><Text style={s.hint}>{w.client_name} · {w.status==='active'?'Em andamento':'Concluída'}</Text><Text style={s.label}>A receber: {show(summarize(w.id,data.purchases,data.shifts,data.entries).due)} ›</Text></Pressable>)}
+ {data.works.length>4?<TextInput accessibilityLabel="Buscar obra para acerto" placeholder="Buscar obra ou cliente" placeholderTextColor={colors.muted} style={s.input} value={search} onChangeText={setSearch}/>:null}
+ {data.works.filter(w=>(w.title+' '+w.client_name).toLowerCase().includes(search.trim().toLowerCase())).map(w=><Pressable key={w.id} accessibilityRole="button" style={s.item} onPress={()=>{S(w.id);E('');N('');P(false);}}><Text style={s.label}>{w.title}</Text><Text style={s.hint}>{w.client_name} · {w.status==='active'?'Em andamento':'Concluída'}</Text><Text style={s.label}>A receber: {show(summarize(w.id,data.purchases,data.shifts,data.entries).due)} ›</Text></Pressable>)}
+ {data.works.length>0&&!data.works.some(w=>(w.title+' '+w.client_name).toLowerCase().includes(search.trim().toLowerCase()))?<Text style={s.hint}>Nenhuma obra encontrada.</Text>:null}
  </>}
  </View>;
 }
-const s=StyleSheet.create({panel:{padding:24,gap:16},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:24,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text},input:{minHeight:56,fontSize:18,color:colors.text,borderBottomWidth:1,borderColor:colors.muted,padding:10},choice:{minHeight:48,padding:12,borderRadius:12,backgroundColor:colors.surface,justifyContent:'center'},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line},message:{fontSize:16,lineHeight:24,color:colors.text,backgroundColor:colors.soft,padding:16,borderRadius:12}});
+const s=StyleSheet.create({panel:{padding:20,gap:16,backgroundColor:colors.white,flexGrow:1},title:{fontSize:23,fontWeight:'700',color:colors.text},label:{fontSize:17,fontWeight:'600',color:colors.text},hint:{fontSize:16,lineHeight:24,color:colors.muted},error:{fontSize:16,color:'#9B2424'},amount:{fontSize:32,fontWeight:'700',color:colors.text},input:{minHeight:56,fontSize:18,color:colors.text,borderBottomWidth:1,borderColor:colors.muted,padding:10},choice:{minHeight:48,padding:12,borderRadius:12,backgroundColor:colors.surface,justifyContent:'center'},item:{gap:10,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line},message:{fontSize:16,lineHeight:24,color:colors.text,backgroundColor:colors.soft,padding:16,borderRadius:12}});
