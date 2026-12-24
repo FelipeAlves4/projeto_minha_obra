@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
+import { SymbolView, type SFSymbol, type AndroidSymbol } from 'expo-symbols';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { loadProfile, saveProfile, setProtection } from '@/database/profile';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,14 +24,23 @@ import { QuotesPanel } from '@/features/quotes/quotes-panel';
 import { exportBackup, pickBackup, importBackup } from '@/services/backup';
 import { countBackup, type Backup } from '@/database/backup-types';
 import { colors } from '@/theme/minha-obra';
+import { useAppUpdates } from '@/features/updates/use-app-updates';
+import { UpdatesCard } from '@/features/updates/updates-card';
 
 type Page = 'Início' | 'Obras' | 'Equipe' | 'Contas' | 'Compra' | 'Diária' | 'Orçamento' | 'Configurações';
-const actions: { label: string; mark: string; page: Page }[] = [
-  { label: 'Anotar compra', mark: '+', page: 'Compra' },
-  { label: 'Anotar diária', mark: '✓', page: 'Diária' },
-  { label: 'Orçamento', mark: '≡', page: 'Orçamento' },
-  { label: 'Acertar contas', mark: 'R$', page: 'Contas' },
+type IconName = { ios:SFSymbol; android:AndroidSymbol; web:AndroidSymbol };
+const actions: { label: string; icon: IconName; page: Page }[] = [
+  { label: 'Anotar compra', icon:{ios:'cart',android:'shopping_cart',web:'shopping_cart'}, page:'Compra' },
+  { label: 'Anotar diária', icon:{ios:'calendar.badge.checkmark',android:'event_available',web:'event_available'}, page:'Diária' },
+  { label: 'Orçamento', icon:{ios:'doc.text',android:'description',web:'description'}, page:'Orçamento' },
+  { label: 'Acertar contas', icon:{ios:'wallet.pass',android:'account_balance_wallet',web:'account_balance_wallet'}, page:'Contas' },
 ];
+const tabIcons: Partial<Record<Page, IconName>> = {
+  'Início':{ios:'house',android:'home',web:'home'},
+  Obras:{ios:'hammer',android:'construction',web:'construction'},
+  Equipe:{ios:'person.2',android:'group',web:'group'},
+  Contas:{ios:'wallet.pass',android:'account_balance_wallet',web:'account_balance_wallet'},
+};
 const tabs: Page[] = ['Início', 'Obras', 'Equipe', 'Contas'];
 type Entry = { page: Page; create?: boolean; workId?: number };
 const pageTitles: Partial<Record<Page, string>> = {
@@ -62,6 +73,10 @@ export default function HomeScreen() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState('');
   const [pendingBackup, setPendingBackup] = useState<Backup | null>(null);
+  const {phase: updatePhase, controller: updates} = useAppUpdates(step === 2 && !locked);
+  const [dismissedUpdate, setDismissedUpdate] = useState(false);
+  const updateRestarting = updatePhase === 'restarting';
+  const updateBlocked = backupBusy || authBusy || !!pendingBackup || updateRestarting;
   useEffect(() => {
     if (!protectedApp) return;
     const subscription = AppState.addEventListener('change', state => {
@@ -103,14 +118,14 @@ export default function HomeScreen() {
   }, [step, locked, page, worksRevision]);
 
   function goTo(next: Page, options: Omit<Entry, 'page'> = {}) {
-    if (backupRef.current || (next === page && !options.create && options.workId === undefined)) return;
+    if (backupRef.current || updates.getSnapshot() === 'restarting' || (next === page && !options.create && options.workId === undefined)) return;
     setPendingBackup(null);
     setEntry({ page: next, ...options });
   }
   const activeWorks = works.filter(w => w.status === 'active');
 
   async function authenticate(mode: 'unlock' | 'enable' | 'disable') {
-    if (authRef.current) return;
+    if (authRef.current || updates.getSnapshot() === 'restarting') return;
     authRef.current = true;
     setAuthBusy(true);
     setAuthMessage('');
@@ -134,7 +149,7 @@ export default function HomeScreen() {
   }
 
   async function handleBackup(action: 'export' | 'pick' | 'restore') {
-    if (backupRef.current || locked || Platform.OS === 'web') return;
+    if (backupRef.current || locked || updates.getSnapshot() === 'restarting' || Platform.OS === 'web') return;
     if (action === 'restore' && !pendingBackup) return;
     backupRef.current = true;
     setBackupBusy(true);
@@ -163,6 +178,19 @@ export default function HomeScreen() {
     } finally {
       backupRef.current = false;
       setBackupBusy(false);
+    }
+  }
+
+  function handleUpdate() {
+    if (locked || authRef.current || backupRef.current || pendingBackup || (page !== 'Início' && page !== 'Configurações')) return;
+    const phase = updates.getSnapshot();
+    if (phase === 'available' || phase === 'download-error') {
+      setDismissedUpdate(false);
+      void updates.download();
+    } else if (phase === 'ready' || phase === 'restart-error') {
+      void updates.restart();
+    } else {
+      void updates.check();
     }
   }
 
@@ -200,7 +228,7 @@ export default function HomeScreen() {
     <StatusBar style="light" />
     <View style={styles.hero}>
       <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
-      <Text style={styles.brand}>MinhaObra</Text>
+      <BrandLogo />
       <Text style={styles.tagline}>Seu trabalho, suas contas.</Text>
     </View>
     <PrimaryButton title="Começar" light onPress={() => setStep(1)} />
@@ -221,7 +249,7 @@ export default function HomeScreen() {
     <StatusBar style="light" />
     <View style={styles.hero}>
       <Image source={require('@/assets/images/minhaobra-mark.png')} style={styles.brandMark} contentFit="contain" accessible={false} />
-      <Text style={styles.brand}>MinhaObra</Text>
+      <BrandLogo />
       <Text style={styles.tagline}>Desbloqueie para acessar suas contas.</Text>
       {authMessage ? <Text accessibilityRole="alert" style={styles.tagline}>{authMessage}</Text> : null}
     </View>
@@ -232,16 +260,17 @@ export default function HomeScreen() {
       <View style={[styles.header, page !== 'Início' && styles.compactHeader]}>
         <View style={styles.headerRow}>
           {page === 'Início'
-            ? <View style={styles.brandRow}><View style={styles.avatar}><Text style={styles.avatarText}>{name.trim().charAt(0).toUpperCase()}</Text></View><Text style={styles.brandName}>MinhaObra</Text></View>
-            : <Pressable accessibilityRole="button" accessibilityLabel="Voltar ao início" disabled={backupBusy} onPress={() => goTo('Início')} style={styles.headerBack}><Text style={styles.headerAction}>‹ Início</Text></Pressable>}
+            ? <View style={styles.brandRow}><BrandLogo compact /></View>
+            : <Pressable accessibilityRole="button" accessibilityLabel="Voltar ao início" disabled={backupBusy || updateRestarting} onPress={() => goTo('Início')} style={styles.headerBack}><Text style={styles.headerAction}>‹ Início</Text></Pressable>}
           <View style={styles.headerTools}>
             <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Ocultar valores' : 'Mostrar valores'} onPress={() => setVisible(v => !v)} style={styles.headerControl}><Text style={styles.headerAction}>{visible ? 'Ocultar' : 'Mostrar'}</Text></Pressable>
-            {page !== 'Configurações' ? <Pressable accessibilityRole="button" disabled={backupBusy} onPress={() => goTo('Configurações')} style={styles.headerControl}><Text style={styles.headerAction}>Ajustes</Text></Pressable> : null}
+            {page !== 'Configurações' ? <Pressable accessibilityRole="button" disabled={backupBusy || updateRestarting} onPress={() => goTo('Configurações')} style={styles.headerControl}><Text style={styles.headerAction}>Ajustes</Text></Pressable> : null}
           </View>
         </View>
         <Text style={styles.greeting}>{page === 'Início' ? 'Olá, ' + name.trim() + '!' : pageTitles[page] ?? page}</Text>
       </View>
       {page === 'Início' ? <View style={styles.home}>
+        {(!dismissedUpdate || updatePhase === 'restarting') ? <UpdatesCard phase={updatePhase} compact disabled={updateBlocked} onAction={handleUpdate} onLater={()=>setDismissedUpdate(true)} /> : null}
         <View style={styles.balanceCard}>
           <Pressable accessibilityRole="button" accessibilityLabel="Ver contas a receber dos clientes" onPress={() => goTo('Contas')} style={styles.balanceRow}>
             <View style={styles.balanceText}>
@@ -264,7 +293,7 @@ export default function HomeScreen() {
         </View>
         <Text style={styles.section}>O que vamos fazer hoje?</Text>
         <View style={styles.actionGrid}>{actions.map(a => <Pressable key={a.page} accessibilityRole="button" accessibilityLabel={a.page === 'Orçamento' ? 'Novo orçamento' : a.label} onPress={() => goTo(a.page, { create: a.page !== 'Contas' })} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-          <View style={styles.circle}><Text style={styles.actionMark}>{a.mark}</Text></View>
+          <View style={styles.circle}><SymbolView name={a.icon} size={26} tintColor={colors.primary} /></View>
           <Text style={styles.actionLabel}>{a.page === 'Orçamento' ? 'Novo orçamento' : a.label}</Text>
           <Text accessible={false} style={styles.actionArrow}>›</Text>
         </Pressable>)}</View>
@@ -282,30 +311,34 @@ export default function HomeScreen() {
           </Pressable>)}
         </View>
       </View> : page === 'Orçamento' ? <QuotesPanel author={name.trim()} visible={visible} initialNew={entry.create} /> : page === 'Contas' ? <FinancePanel visible={visible} initialWorkId={entry.workId} onChanged={()=>setWorksRevision(v=>v+1)} onPurchases={(workId)=>goTo('Compra',{workId})} onWorks={()=>goTo('Obras')} onTeam={()=>goTo('Equipe')} /> : page === 'Compra' ? <PurchasesPanel key={page} accounts={false} visible={visible} initialNew={entry.create} initialWorkId={entry.workId} onWorks={()=>goTo('Obras')} onChanged={()=>setWorksRevision(v=>v+1)} /> : (page === 'Equipe' || page === 'Diária') ? <TeamPanel key={page} daily={page==='Diária'} initialNew={entry.create} visible={visible} onChanged={()=>setWorksRevision(v=>v+1)} onWorks={()=>goTo('Obras')} /> : page === 'Obras' ? <WorksPanel initialNew={entry.create} onAccounts={(workId)=>goTo('Contas',{workId})} onChanged={()=>setWorksRevision(v=>v+1)} /> : page === 'Configurações' ? <View style={styles.content}>
+        <Text style={styles.section}>Atualizações</Text>
+        <UpdatesCard phase={updatePhase} disabled={updateBlocked} onAction={handleUpdate} />
+        <View style={styles.rule} />
         <Text style={styles.section}>Proteção do aplicativo</Text>
         <Text style={styles.body}>{protectedApp ? 'Proteção ativada.' : 'Proteção desativada.'} Use a digital ou a credencial do celular, quando disponível.</Text>
-        <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || backupBusy || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
+        <PrimaryButton title={authBusy ? 'Aguardando...' : protectedApp ? 'Desativar proteção' : 'Ativar proteção'} disabled={authBusy || backupBusy || updateRestarting || Platform.OS === 'web'} onPress={() => { void authenticate(protectedApp ? 'disable' : 'enable'); }} />
         {authMessage ? <Text accessibilityRole="alert" style={styles.body}>{authMessage}</Text> : null}
-        {protectedApp ? <PrimaryButton title="Bloquear agora" disabled={authBusy || backupBusy} onPress={() => { setAuthMessage(''); setLocked(true); }} /> : null}
+        {protectedApp ? <PrimaryButton title="Bloquear agora" disabled={authBusy || backupBusy || updateRestarting} onPress={() => { setAuthMessage(''); setLocked(true); }} /> : null}
         <View style={styles.rule} />
         <Text style={styles.section}>Cópia de segurança</Text>
         <Text style={styles.body}>Guarde suas obras, compras, diárias, pagamentos e orçamentos em um arquivo. Você não precisa pagar por um servidor.</Text>
         <Text style={styles.note}>O arquivo contém dados privados sem senha. Guarde no seu Drive pessoal ou em outro local seguro, fora do aplicativo.</Text>
-        <PrimaryButton title={backupBusy ? 'Aguarde...' : 'Guardar cópia dos dados'} disabled={backupBusy || authBusy || Platform.OS === 'web' || !!pendingBackup} onPress={() => { void handleBackup('export'); }} />
+        <PrimaryButton title={backupBusy ? 'Aguarde...' : 'Guardar cópia dos dados'} disabled={backupBusy || authBusy || updateRestarting || Platform.OS === 'web' || !!pendingBackup} onPress={() => { void handleBackup('export'); }} />
         <Text style={styles.body}>Trocou de celular? Recupere a cópia antes de cadastrar novos registros. Seu nome e a proteção do celular são configurados separadamente.</Text>
-        {!pendingBackup ? <PrimaryButton title="Recuperar uma cópia" disabled={backupBusy || authBusy || Platform.OS === 'web'} onPress={() => { void handleBackup('pick'); }} /> : <View style={styles.backupPreview}>
+        {!pendingBackup ? <PrimaryButton title="Recuperar uma cópia" disabled={backupBusy || authBusy || updateRestarting || Platform.OS === 'web'} onPress={() => { void handleBackup('pick'); }} /> : <View style={styles.backupPreview}>
           <Text style={styles.label}>Cópia identificada</Text>
           <Text style={styles.body}>{new Date(pendingBackup.createdAt).toLocaleString('pt-BR')}</Text>
           <Text style={styles.body}>{pendingBackup.tables.clients.length} clientes · {pendingBackup.tables.works.length} obras · {countBackup(pendingBackup)} registros no total.</Text>
           <Text style={styles.note}>Só será restaurada se não houver registros neste celular. Nada será apagado.</Text>
-          <PrimaryButton title="Confirmar recuperação" disabled={backupBusy} onPress={() => { void handleBackup('restore'); }} />
-          <Pressable accessibilityRole="button" disabled={backupBusy} onPress={() => { setPendingBackup(null); setBackupMessage(''); }} style={styles.touch}><Text style={styles.link}>Cancelar</Text></Pressable>
+          <PrimaryButton title="Confirmar recuperação" disabled={backupBusy || updateRestarting} onPress={() => { void handleBackup('restore'); }} />
+          <Pressable accessibilityRole="button" disabled={backupBusy || updateRestarting} onPress={() => { setPendingBackup(null); setBackupMessage(''); }} style={styles.touch}><Text style={styles.link}>Cancelar</Text></Pressable>
         </View>}
         {backupMessage ? <Text accessibilityRole="alert" style={styles.body}>{backupMessage}</Text> : null}
         {Platform.OS === 'web' ? <Text style={styles.note}>Disponível no aplicativo do celular.</Text> : null}
       </View> : null}
     </ScrollView>
-    <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: page === t }} disabled={backupBusy} onPress={() => goTo(t)} style={[styles.tab, page === t && styles.selected]}>
+    <View style={styles.tabs}>{tabs.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: page === t }} disabled={backupBusy || updateRestarting} onPress={() => goTo(t)} style={[styles.tab, page === t && styles.selected]}>
+      {tabIcons[t] ? <SymbolView name={tabIcons[t]} size={22} tintColor={page===t?colors.primary:colors.muted} /> : null}
       <Text style={[styles.tabLabel, page === t && styles.activeLabel]}>{t}</Text>
     </Pressable>)}</View>
   </SafeAreaView>;
@@ -315,7 +348,6 @@ const styles = StyleSheet.create({
   welcome: { flex: 1, backgroundColor: colors.primary, padding: 24 },
   hero: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
   brandMark: { width: 116, height: 116 },
-  brand: { color: colors.white, fontSize: 36, fontWeight: '700', letterSpacing: -1.5 },
   tagline: { color: '#D6E9E0', fontSize: 17, textAlign: 'center' },
   setup: { padding: 24, gap: 20 }, heading: { fontSize: 28, fontWeight: '700', color: colors.text },
   body: { fontSize: 16, lineHeight: 24, color: colors.muted }, label: { fontSize: 17, fontWeight: '600', color: colors.text },
@@ -324,10 +356,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, backgroundColor: colors.surface }, header: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 18 },
   compactHeader: { paddingBottom: 16, gap: 8 },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent:'space-between', alignItems: 'center', gap: 8 },
-  brandRow: { flexDirection:'row', alignItems:'center', gap:8 }, brandName: {color:colors.white,fontSize:16,fontWeight:'700'}, headerTools:{flexDirection:'row',flexWrap:'wrap',gap:4},
+  brandRow: { flexDirection:'row', alignItems:'center', gap:8 }, headerTools:{flexDirection:'row',flexWrap:'wrap',gap:4},
   headerBack:{minHeight:48,justifyContent:'center',paddingHorizontal:4}, headerControl:{minHeight:48,justifyContent:'center',paddingHorizontal:8},
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#326052', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 22, color: colors.white, fontWeight: '600' }, touch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
+  touch: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 },
   headerAction: { color: colors.white, fontSize: 16 }, greeting: { color: colors.white, fontSize: 26, fontWeight: '600' },
   content: { padding: 24, gap: 16, backgroundColor:colors.white, flexGrow:1 },
   home: { padding: 16, gap: 16, flexGrow:1 },
@@ -342,7 +373,7 @@ const styles = StyleSheet.create({
   rule: { height: 1, backgroundColor: colors.line, marginVertical: 8 }, section: { fontSize: 22, fontWeight: '600', color: colors.text },
   actionGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
   action: { width: '48%', minHeight:122, alignItems:'flex-start', gap:8, padding:14, borderRadius:18, backgroundColor:colors.white,borderColor:colors.line,borderWidth:1 }, pressed:{opacity:0.7}, circle: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.soft, alignItems: 'center', justifyContent: 'center' },
-  actionMark: { color: colors.primary, fontSize: 23, fontWeight: '700' }, actionLabel: { fontSize: 17, fontWeight: '600', color: colors.text }, actionArrow:{color:colors.primary,fontSize:22,position:'absolute',top:18,right:12},
-  tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, padding: 8, gap: 4 }, tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 24 },
+  actionLabel: { fontSize: 17, fontWeight: '600', color: colors.text }, actionArrow:{color:colors.primary,fontSize:22,position:'absolute',top:18,right:12},
+  tabs: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, padding: 8, gap: 4 }, tab: { flex: 1, minHeight: 60, justifyContent: 'center', alignItems: 'center', gap:4, borderRadius: 16 },
   selected: { backgroundColor: colors.soft }, tabLabel: { fontSize: 15, color: colors.muted, textAlign: 'center' }, activeLabel: { color: colors.primary, fontWeight: '700' },
 });

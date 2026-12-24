@@ -7,6 +7,16 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "channel": "preview",
+      "environment": "preview"
+    },
+    "family": {
+      "distribution": "internal",
+      "channel": "family",
+      "environment": "production",
+      "android": {
+        "buildType": "apk"
       }
     }
   }

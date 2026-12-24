@@ -1,5 +1,7 @@
 # Fase 09 — Marca e instalação Android
 
+**Atualização:** consulte a [fase 10](PHASE-10.md) antes do primeiro APK; agora a vinculação OTA é obrigatória.
+
 ## O que foi preparado
 
 - Nome visível no celular: MinhaObra.
@@ -20,6 +22,8 @@ Abra o terminal na pasta do repositório, confirme que está na branch correta e
 git pull origin feat/mobile-foundation
 npm ci
 npx eas-cli@latest login
+npx eas-cli@latest update:configure
+npm run check:ota
 npx eas-cli@latest build --platform android --profile preview
 ```
 

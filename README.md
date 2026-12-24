@@ -20,6 +20,7 @@ npx tsc --noEmit
 npx expo lint
 npm run test:backup
 npm run test:release
+npm run test:updates
 npx expo install --check
 ```
 
@@ -27,7 +28,7 @@ O teste SQLite usa Node.js 24. Veja [fase 08](docs/PHASE-08.md) para o teste de 
 
 ## APK Android
 
-A configuração `eas.json` inclui um perfil `preview` para gerar um APK independente do Expo Go. Leia [fase 09 — instalação Android](docs/PHASE-09.md) antes da primeira compilação e para transferir dados de teste com segurança.
+A configuração `eas.json` inclui perfis `preview` e `family` para APK independente do Expo Go e atualizações OTA. **Antes de compilar, vincule o projeto à sua conta Expo com `npx eas-cli@latest update:configure` e rode `npm run check:ota`.** Leia [fase 10 — atualizações e marca](docs/PHASE-10.md) e [fase 09 — instalação Android](docs/PHASE-09.md) para transferir dados de teste com segurança.
 
 ## Privacidade e cópias
 
