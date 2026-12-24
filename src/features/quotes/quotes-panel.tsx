@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
 import {PrimaryButton} from '@/components/ui/primary-button';
 import {colors} from '@/theme/minha-obra';
+import {shareQuotePdf} from '@/services/quote-pdf';
 import {listClients} from '@/database/works';
 import type {Client} from '@/database/work-types';
 import {listQuotes,saveQuote,setQuoteStatus} from '@/database/quotes';
@@ -23,6 +24,13 @@ export function QuotesPanel({author,visible}:{author:string;visible:boolean}){
  async function mutate(action:()=>Promise<void>){if(guard.current)return;guard.current=true;B(true);E('');N('');try{await action();D(null);F(null);N('Registro salvo.');try{R(await listQuotes());}catch{E('Registro salvo. Reabra a tela para atualizar.');S(null);}}catch{E('Não foi possível salvar. Confira os dados e tente novamente.');}finally{guard.current=false;B(false);}}
  function submit(){if(!draft)return;try{const q=convert(draft);validateQuote(q);void mutate(()=>saveQuote(draft.id,q));}catch{E('Preencha cliente, título, responsável, validade e todos os itens. Use quantidades inteiras e valores positivos.');}}
  async function share(q:Quote){if(!visible||guard.current)return;guard.current=true;B(true);E('');try{await Share.share({message:quoteText(q)});}catch{E('Não foi possível abrir o compartilhamento.');}finally{guard.current=false;B(false);}}
+ async function sharePdf(q:Quote){
+ if(!visible||guard.current)return;
+ guard.current=true;B(true);E('');
+ try{await shareQuotePdf(q);}
+ catch{E('Não foi possível gerar ou compartilhar o PDF. Tente novamente ou compartilhe em texto.');}
+ finally{guard.current=false;B(false);}
+ }
  if(loading)return <ActivityIndicator color={colors.primary}/>;
  const quote=rows.find(q=>q.id===selected);
  const total=draft?quoteTotal(convert(draft).items):0;
@@ -51,6 +59,7 @@ export function QuotesPanel({author,visible}:{author:string;visible:boolean}){
  </>:quote?<>{link('‹ Todos os orçamentos',()=>{S(null);F(null);E('');N('');})}<Text style={s.title}>Orçamento #{String(quote.id).padStart(4,'0')}</Text><Text style={s.label}>{quote.title}</Text><Text style={s.hint}>{quote.client_name} · {labels[quote.status]} · {displayDate(quote.issued_on)}</Text><Text style={s.amount}>{show(quote.total_cents)}</Text>
  {quote.items.map((i,j)=><View key={j} style={s.item}><Text style={s.label}>{i.description}</Text><Text style={s.hint}>{i.kind==='service'?'Serviço':'Material'} · {i.quantity} × {show(i.unit_cents)}</Text><Text style={s.label}>{show(i.quantity*i.unit_cents)}</Text></View>)}
  <Text style={s.hint}>Validade: {quote.validity_days} dias</Text>{quote.notes?<Text style={s.hint}>{quote.notes}</Text>:null}
+ <PrimaryButton title={busy?"Aguarde...":"Compartilhar PDF"} disabled={busy||!visible||Platform.OS==='web'} onPress={()=>{void sharePdf(quote);}}/>
  <PrimaryButton title="Compartilhar orçamento em texto" disabled={busy||!visible} onPress={()=>{void share(quote);}}/>
  <Text style={s.hint}>Escolha WhatsApp no menu do celular. Compartilhar não confirma envio nem aprovação.</Text>
  {quote.status==='draft'?link('Editar rascunho',()=>open(quote)):null}
